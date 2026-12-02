@@ -29,11 +29,13 @@ SNAPSHOT_INTERVAL_S = 0.1
 # One fixed virtual camera, looking down (south) from near the top wall.
 CAMERA_POS = (500, 10)
 CAMERA_FACING_DEG = 90.0  # 0 = east, 90 = south (pygame y grows downward)
-CAMERA_FOV_DEG = 110.0
+CAMERA_FOV_DEG = 150.0  # wide enough that scenario 1's triangle is all in view
 CAMERA_RANGE = 760.0
 
-# Occluders: axis-aligned rects (x, y, w, h). A "pillar" is placed between
-# the camera and the middle of the room so a player can walk behind it.
+# Occluders: axis-aligned rects (x, y, w, h). The pillar sits at roughly the
+# same depth (y) as the walk-behind scenario's crossing path, so it casts a
+# short, localized shadow (just its own width) instead of a long perspective
+# shadow a pillar near the camera would cast across the far half of the room.
 OCCLUDERS = [
-    {"name": "pillar", "rect": (460, 160, 60, 80)},
+    {"name": "pillar", "rect": (630, 310, 60, 80)},
 ]

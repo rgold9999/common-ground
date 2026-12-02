@@ -30,6 +30,10 @@ class BallSnapshot:
     state: BallState
     holder: str | None  # None while in flight or hidden in a container
     container: str | None = None  # set when state is HIDDEN_CONTAINER
+    # set during IN_FLIGHT: the (thrower, receiver) of the current pass, so
+    # perception can treat their own bodies as unable to occlude their own
+    # throw while still letting an uninvolved bystander block it
+    in_flight_pair: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)

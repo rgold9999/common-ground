@@ -94,7 +94,12 @@ class Scenario:
             from_pos = self.player_pos(active.from_id, active.t_start)
             to_pos = self.player_pos(active.to_id, active.t_end)
             pos = _lerp(from_pos, to_pos, frac)
-            return BallSnapshot(pos=pos, state=BallState.IN_FLIGHT, holder=None)
+            return BallSnapshot(
+                pos=pos,
+                state=BallState.IN_FLIGHT,
+                holder=None,
+                in_flight_pair=(active.from_id, active.to_id),
+            )
 
         holder = self._holder_at(t)
         holder_pos = self.player_pos(holder, t)
@@ -122,9 +127,11 @@ class Scenario:
 
 
 def scenario_simple_passes() -> Scenario:
-    p1 = [(0.0, (200.0, 150.0))]
-    p2 = [(0.0, (800.0, 150.0))]
-    p3 = [(0.0, (500.0, 550.0))]
+    # Kept clear of the pillar's x-range (630-710) entirely, so the camera's
+    # sightline to any point here can never cross it.
+    p1 = [(0.0, (150.0, 200.0))]
+    p2 = [(0.0, (480.0, 150.0))]
+    p3 = [(0.0, (280.0, 580.0))]
     return Scenario(
         key="1",
         name="simple_passes",
@@ -167,7 +174,7 @@ def scenario_walk_behind() -> Scenario:
 
 def scenario_fake_pass() -> Scenario:
     p1 = [(0.0, (300.0, 350.0))]
-    p2 = [(0.0, (700.0, 350.0))]
+    p2 = [(0.0, (780.0, 350.0))]
     p3 = [(0.0, (500.0, 600.0))]
     return Scenario(
         key="3",

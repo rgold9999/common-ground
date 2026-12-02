@@ -75,6 +75,31 @@ def draw_ball(screen: pygame.Surface, snap: WorldSnapshot) -> None:
     pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS)
 
 
+DETECTED_RING_COLOR = (80, 230, 120)
+UNDETECTED_RING_COLOR = (230, 70, 70)
+
+
+def draw_detection_rings(
+    screen: pygame.Surface,
+    snap: WorldSnapshot,
+    player_detected: dict[str, bool],
+    ball_detected: bool,
+) -> None:
+    """Draw a ring around each player/the ball showing what the virtual
+    camera currently reports as detected (green) vs not (red). This is
+    perception's view, separate from the ground-truth circles/positions
+    drawn underneath, which are always the true state.
+    """
+    for pid, player in snap.players.items():
+        x, y = int(player.pos[0]), int(player.pos[1])
+        color = DETECTED_RING_COLOR if player_detected.get(pid) else UNDETECTED_RING_COLOR
+        pygame.draw.circle(screen, color, (x, y), PLAYER_RADIUS + 5, width=2)
+
+    bx, by = int(snap.ball.pos[0]), int(snap.ball.pos[1])
+    ball_color = DETECTED_RING_COLOR if ball_detected else UNDETECTED_RING_COLOR
+    pygame.draw.circle(screen, ball_color, (bx, by), BALL_RADIUS + 5, width=2)
+
+
 def draw_hud(
     screen: pygame.Surface,
     font: pygame.font.Font,
