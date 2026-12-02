@@ -4,16 +4,21 @@ from sim.scenarios import scenario_concealed_ball, scenario_exit_reenter, scenar
 
 
 def test_concealed_ball_hides_without_changing_holder():
+    # two conceal/reveal cycles: 5-11 concealed, 11-15 visible, 15-21 concealed again
     s = scenario_concealed_ball()
     before = s.ball_at(2.0)
-    during = s.ball_at(8.0)
-    after = s.ball_at(16.0)
+    during_first = s.ball_at(8.0)
+    between_cycles = s.ball_at(13.0)
+    during_second = s.ball_at(18.0)
+    after = s.ball_at(24.0)
 
     assert before.state == BallState.HELD_VISIBLE and before.holder == "P1"
-    assert during.state == BallState.HELD_CONCEALED and during.holder == "P1"
+    assert during_first.state == BallState.HELD_CONCEALED and during_first.holder == "P1"
+    assert between_cycles.state == BallState.HELD_VISIBLE and between_cycles.holder == "P1"
+    assert during_second.state == BallState.HELD_CONCEALED and during_second.holder == "P1"
     assert after.state == BallState.HELD_VISIBLE and after.holder == "P1"
     # concealed ball stays with the holder's body, it doesn't teleport
-    assert during.pos == s.player_pos("P1", 8.0)
+    assert during_first.pos == s.player_pos("P1", 8.0)
 
 
 def test_hidden_container_has_no_holder_then_is_retrieved():

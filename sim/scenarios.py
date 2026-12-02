@@ -193,20 +193,27 @@ def scenario_simple_passes() -> Scenario:
     p1 = [(0.0, (150.0, 200.0))]
     p2 = [(0.0, (480.0, 150.0))]
     p3 = [(0.0, (280.0, 580.0))]
+
+    # The ball circulates P1 -> P2 -> P3 -> P1 ... for several full laps
+    # (not just a couple of back-and-forth bounces), so the pattern reads
+    # as real circulation among all three rather than ping-pong between two.
+    cycle = [("P1", "P2"), ("P2", "P3"), ("P3", "P1")]
+    n_laps = 4
+    interval_s = 3.0
+    pass_events = [
+        PassEvent(interval_s * (i + 1), interval_s * (i + 1) + 0.5, frm, to)
+        for i, (frm, to) in enumerate(cycle * n_laps)
+    ]
+    duration_s = interval_s * (len(pass_events) + 1)
+
     return Scenario(
         key="1",
         name="simple_passes",
         seed=1,
-        duration_s=24.0,
+        duration_s=duration_s,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
-        pass_events=[
-            PassEvent(3.0, 3.5, "P1", "P2"),
-            PassEvent(7.0, 7.5, "P2", "P3"),
-            PassEvent(11.0, 11.5, "P3", "P1"),
-            PassEvent(15.0, 15.5, "P1", "P2"),
-            PassEvent(19.0, 19.5, "P2", "P3"),
-        ],
+        pass_events=pass_events,
     )
 
 
@@ -259,10 +266,12 @@ def scenario_concealed_ball() -> Scenario:
         key="4",
         name="concealed_ball",
         seed=4,
-        duration_s=20.0,
+        duration_s=26.0,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
-        conceal_events=[ConcealEvent(5.0, 12.0, "P1")],
+        # two conceal/reveal cycles, so the belief recovery pattern is
+        # visibly a repeatable behavior, not a one-off
+        conceal_events=[ConcealEvent(5.0, 11.0, "P1"), ConcealEvent(15.0, 21.0, "P1")],
     )
 
 
@@ -299,11 +308,17 @@ def scenario_exit_reenter() -> Scenario:
     # P1 carries the ball out past the camera's range (bottom-left corner
     # is >760px from the camera at (500, 10), see sim/config.py), then
     # walks back into view.
+    # two exit/re-enter cycles, so the belief recovery pattern repeats
+    # rather than happening only once
     p1 = [
         (0.0, (300.0, 350.0)),
-        (8.0, (40.0, 680.0)),
-        (14.0, (40.0, 680.0)),
-        (22.0, (300.0, 350.0)),
+        (6.0, (40.0, 680.0)),
+        (10.0, (40.0, 680.0)),
+        (16.0, (300.0, 350.0)),
+        (20.0, (300.0, 350.0)),
+        (26.0, (40.0, 680.0)),
+        (30.0, (40.0, 680.0)),
+        (36.0, (300.0, 350.0)),
     ]
     p2 = [(0.0, (780.0, 350.0))]
     p3 = [(0.0, (780.0, 600.0))]
@@ -311,7 +326,7 @@ def scenario_exit_reenter() -> Scenario:
         key="6",
         name="exit_reenter",
         seed=6,
-        duration_s=24.0,
+        duration_s=40.0,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
     )

@@ -13,6 +13,9 @@ A round auto-pauses at a random moment on its own, but you don't have to
 wait for it: press return any time during playback to ask "who has the
 ball?" right now instead -- handy for catching a fake pass or a handoff
 right as it happens rather than waiting for a random moment.
+
+All data panels (legend, belief bars, timeline, claims, scoreboard) live
+in a sidebar to the right of the room, so they never cover a player.
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ from sim.renderer import (
     draw_camera_cone,
     draw_containers,
     draw_detection_rings,
+    draw_floor_grid,
+    draw_legend,
     draw_occluders,
     draw_players,
     draw_room,
@@ -45,6 +50,11 @@ from narrator.narrator import Narrator
 
 from game.config import GameConfig
 from game.renderer import (
+    BELIEF_Y,
+    GAME_WINDOW_H,
+    GAME_WINDOW_W,
+    LEGEND_Y,
+    SIDEBAR_X,
     draw_claims_panel,
     draw_custody_timeline,
     draw_footer_disclaimer,
@@ -71,7 +81,7 @@ SCENARIO_KEYS = {
     pygame.K_5: "5",
     pygame.K_6: "6",
 }
-SPEED_LEVELS = [1.0, 2.0, 4.0]
+SPEED_LEVELS = [1.0, 2.0, 4.0, 8.0, 16.0]
 
 PLAYING, QUESTION, THINKING, REVEAL = "playing", "question", "thinking", "reveal"
 
@@ -186,10 +196,11 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
 
 def main() -> int:
     pygame.init()
-    screen = pygame.display.set_mode((ROOM_W, ROOM_H))
+    screen = pygame.display.set_mode((GAME_WINDOW_W, GAME_WINDOW_H))
     pygame.display.set_caption("worldstate: the game (M5)")
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("menlo,consolas,monospace", 16)
+    big_font = pygame.font.SysFont("menlo,consolas,monospace", 26, bold=True)
 
     rng = random.Random()
     narrator = Narrator()
@@ -232,6 +243,7 @@ def main() -> int:
         snap = session.scenario.snapshot_at(session.t)
 
         draw_room(screen)
+        draw_floor_grid(screen)
         draw_occluders(screen)
         draw_containers(screen, font)
         draw_camera_cone(screen)
@@ -239,6 +251,8 @@ def main() -> int:
         draw_ball(screen, snap)
         draw_detection_rings(screen, snap, session.player_detected, session.ball_detected)
 
+        # sidebar: always-visible panels first
+        draw_legend(screen, font, SIDEBAR_X, LEGEND_Y)
         belief_query = session.belief.query()
         draw_belief_panel(
             screen,
@@ -247,20 +261,18 @@ def main() -> int:
             belief_query.top_holder,
             belief_query.top_prob,
             belief_query.entropy,
+            x0=SIDEBAR_X,
+            y0=BELIEF_Y,
         )
-
         segments = build_custody_segments(session.event_log, session.t)
         draw_custody_timeline(screen, font, segments, session.scenario.duration_s)
+        draw_scoreboard(screen, font, scoreboard.summary())
         draw_footer_disclaimer(screen, font)
 
-        # The claims/scoreboard panels sit where a player can be standing
-        # (bottom corners), so only bring them in once the round has
-        # actually paused for a question -- during live playback they'd
-        # just permanently cover a player for no reason.
+        # claims panel only once there's something to claim
         if session.state != PLAYING:
             guess_text, correctness = _claims_display(session)
             draw_claims_panel(screen, font, guess_text, correctness)
-            draw_scoreboard(screen, font, scoreboard.summary())
 
         if session.state == PLAYING:
             hint = font.render(
@@ -278,7 +290,7 @@ def main() -> int:
             session.resolve_guesses()
             continue
         elif session.state == REVEAL:
-            draw_reveal_banner(screen, font, session.ground_truth_holder)
+            draw_reveal_banner(screen, font, big_font, session.ground_truth_holder)
 
         pygame.display.flip()
 

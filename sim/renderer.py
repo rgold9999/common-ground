@@ -35,9 +35,22 @@ HUD_COLOR = (220, 220, 220)
 HUD_BG = (0, 0, 0)
 
 
+GRID_COLOR = (36, 36, 46)
+GRID_SPACING_PX = 100
+
+
 def draw_room(screen: pygame.Surface) -> None:
     screen.fill(ROOM_BG_COLOR)
     pygame.draw.rect(screen, (60, 60, 70), (0, 0, ROOM_W, ROOM_H), width=2)
+
+
+def draw_floor_grid(screen: pygame.Surface) -> None:
+    """A faint floor grid so players/props read as standing on a surface
+    instead of floating in a flat void."""
+    for x in range(0, ROOM_W + 1, GRID_SPACING_PX):
+        pygame.draw.line(screen, GRID_COLOR, (x, 0), (x, ROOM_H), width=1)
+    for y in range(0, ROOM_H + 1, GRID_SPACING_PX):
+        pygame.draw.line(screen, GRID_COLOR, (0, y), (ROOM_W, y), width=1)
 
 
 def draw_occluders(screen: pygame.Surface) -> None:
@@ -122,6 +135,29 @@ BELIEF_PANEL_COLOR = (40, 40, 52)
 BELIEF_BAR_BG = (60, 60, 75)
 
 
+def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int) -> None:
+    """Always-visible key: which color/label is which player or prop, so
+    nobody has to memorize or guess it mid-game."""
+    panel_w, panel_h = 280, 108
+    panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
+    pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
+    screen.blit(panel, (x0, y0))
+
+    title = font.render("who's who", True, HUD_COLOR)
+    screen.blit(title, (x0 + 8, y0 + 6))
+
+    entries = [("P1", PLAYER_COLORS["P1"]), ("P2", PLAYER_COLORS["P2"]), ("P3", PLAYER_COLORS["P3"])]
+    y = y0 + 28
+    for label, color in entries:
+        pygame.draw.circle(screen, color, (x0 + 16, y + 8), 8)
+        text = font.render(f"player {label}", True, HUD_COLOR)
+        screen.blit(text, (x0 + 32, y))
+        y += 18
+    pygame.draw.rect(screen, CONTAINER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
+    text = font.render("backpack (prop)", True, HUD_COLOR)
+    screen.blit(text, (x0 + 32, y))
+
+
 def draw_belief_panel(
     screen: pygame.Surface,
     font: pygame.font.Font,
@@ -129,13 +165,17 @@ def draw_belief_panel(
     top_holder: str,
     top_prob: float,
     entropy: float,
+    x0: int | None = None,
+    y0: int = 10,
 ) -> None:
-    """Top-right panel: the belief model's probability bars. These numbers
-    are computed entirely in code (belief/model.py); nothing here is an LLM
-    guess.
+    """The belief model's probability bars. These numbers are computed
+    entirely in code (belief/model.py); nothing here is an LLM guess.
+    Defaults to the dev viewer's top-right-of-the-room position; the game
+    UI passes an explicit sidebar position instead.
     """
     panel_w, panel_h = 280, 150
-    x0, y0 = ROOM_W - panel_w - 10, 10
+    if x0 is None:
+        x0 = ROOM_W - panel_w - 10
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))

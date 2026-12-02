@@ -24,10 +24,11 @@ def test_simple_passes_holder_changes():
     assert mid_flight.state == BallState.IN_FLIGHT
     assert mid_flight.holder is None
 
+    # schedule: P1->P2 at 3-3.5, P2->P3 at 6-6.5, P3->P1 at 9-9.5, repeating
     assert s.ball_at(3.5).holder == "P2"
-    assert s.ball_at(6.9).holder == "P2"
-    assert s.ball_at(7.5).holder == "P3"
-    assert s.ball_at(11.5).holder == "P1"
+    assert s.ball_at(5.9).holder == "P2"
+    assert s.ball_at(6.5).holder == "P3"
+    assert s.ball_at(9.5).holder == "P1"
 
 
 def test_in_flight_position_is_between_endpoints():
