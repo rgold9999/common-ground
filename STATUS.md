@@ -14,7 +14,7 @@ Honesty labels for each capability: **Built**, **Simulated**, or **Mocked**.
 
 ## Milestone log
 
-- M0 (Setup): in progress
+- M0 (Setup): done — venv (Python 3.12), deps installed, package layout scaffolded, Pygame smoke test passes, pytest passes
 
 ## Decisions made without asking (per working rules)
 
