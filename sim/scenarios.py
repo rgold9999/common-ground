@@ -8,6 +8,8 @@ and no physics simulation or random walk is involved.
 
 from __future__ import annotations
 
+import math
+import random
 from dataclasses import dataclass, field
 
 from sim.config import CONTAINERS
@@ -32,6 +34,52 @@ def _pos_at(path: PlayerPath, t: float) -> tuple[float, float]:
             frac = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
             return _lerp(p0, p1, frac)
     return path[-1][1]
+
+
+def _apply_swaps(
+    paths: dict[str, PlayerPath],
+    swap_times: list[float],
+    swap_duration: float,
+    rng: random.Random,
+    candidates: list[str] | None = None,
+    offset: float = 70.0,
+) -> None:
+    """Mutates paths in place: at each time in swap_times (must be sorted
+    ascending), two players physically exchange whatever position they are
+    each currently at, over swap_duration seconds. The player *labels*
+    (P1/P2/P3) never move with them -- that's what makes it confusing to
+    track "the player in the corner" rather than "player P1" once swaps
+    start happening. `candidates` restricts which players can be chosen
+    (e.g. bystanders only, leaving a scenario's main actor alone)."""
+    player_ids = candidates if candidates is not None else list(paths.keys())
+    for st in swap_times:
+        a, b = rng.sample(player_ids, 2)
+        pos_a = paths[a][-1][1]
+        pos_b = paths[b][-1][1]
+
+        # Walking the same straight line in opposite directions would put
+        # both players exactly on top of each other at the midpoint (and
+        # have one occlude the other en route). Instead each bows out to
+        # a different side of the direct line, like two people stepping
+        # around each other -- still crosses, never collides.
+        dx, dy = pos_b[0] - pos_a[0], pos_b[1] - pos_a[1]
+        length = math.hypot(dx, dy)
+        mid = ((pos_a[0] + pos_b[0]) / 2.0, (pos_a[1] + pos_b[1]) / 2.0)
+        if length > 0:
+            perp = (-dy / length, dx / length)
+        else:
+            perp = (1.0, 0.0)
+        mid_a = (mid[0] + perp[0] * offset, mid[1] + perp[1] * offset)
+        mid_b = (mid[0] - perp[0] * offset, mid[1] - perp[1] * offset)
+
+        t_mid = st + swap_duration / 2.0
+        t_end = st + swap_duration
+        paths[a].append((st, pos_a))
+        paths[a].append((t_mid, mid_a))
+        paths[a].append((t_end, pos_b))
+        paths[b].append((st, pos_b))
+        paths[b].append((t_mid, mid_b))
+        paths[b].append((t_end, pos_a))
 
 
 @dataclass(frozen=True)
@@ -187,32 +235,53 @@ class Scenario:
         return WorldSnapshot(t=t, players=players, ball=self.ball_at(t))
 
 
-def scenario_simple_passes() -> Scenario:
-    # Kept clear of the pillar's x-range (630-710) entirely, so the camera's
-    # sightline to any point here can never cross it.
-    p1 = [(0.0, (150.0, 200.0))]
-    p2 = [(0.0, (480.0, 150.0))]
-    p3 = [(0.0, (280.0, 580.0))]
+def scenario_simple_passes(n_passes: int = 30, n_swaps: int = 8, seed: int = 1) -> Scenario:
+    """Players start static while the ball circulates P1 -> P2 -> P3 ->
+    P1 ... (n_passes total, minimum a dozen, up to 100); partway through,
+    players start swapping places with each other while the ball keeps
+    moving, so tracking "who has it" by position alone stops working and
+    you have to actually track identity. n_swaps (2-10) controls how often.
 
-    # The ball circulates P1 -> P2 -> P3 -> P1 ... for several full laps
-    # (not just a couple of back-and-forth bounces), so the pattern reads
-    # as real circulation among all three rather than ping-pong between two.
-    cycle = [("P1", "P2"), ("P2", "P3"), ("P3", "P1")]
-    n_laps = 4
+    The three stations below are kept clear of the pillar's x-range
+    (630-710) entirely, so the camera's sightline to any point here, or
+    any straight path between two of them (what a swap walks along), can
+    never cross it -- swaps only ever move a player between these three
+    pre-verified-safe points, never to an arbitrary new spot.
+    """
+    stations = {"P1": (150.0, 200.0), "P2": (480.0, 150.0), "P3": (280.0, 580.0)}
+    paths: dict[str, PlayerPath] = {pid: [(0.0, pos)] for pid, pos in stations.items()}
+
+    order = ["P1", "P2", "P3"]
     interval_s = 3.0
-    pass_events = [
-        PassEvent(interval_s * (i + 1), interval_s * (i + 1) + 0.5, frm, to)
-        for i, (frm, to) in enumerate(cycle * n_laps)
-    ]
+    pass_events: list[PassEvent] = []
+    holder_idx = 0
+    for i in range(n_passes):
+        frm = order[holder_idx % 3]
+        holder_idx += 1
+        to = order[holder_idx % 3]
+        t_start = interval_s * (i + 1)
+        pass_events.append(PassEvent(t_start, t_start + 0.5, frm, to))
     duration_s = interval_s * (len(pass_events) + 1)
+
+    # Players stay put for the first ~20% of the round (per the opening
+    # "static while the ball moves" phase), then swaps start, timed to
+    # begin just before a pass so each swap is still mid-motion when the
+    # ball is released -- maximally confusing.
+    rng = random.Random(seed)
+    first_swap_pass = max(1, int(n_passes * 0.2))
+    candidate_passes = list(range(first_swap_pass, n_passes))
+    swap_duration = 2.5
+    chosen = sorted(rng.sample(candidate_passes, min(n_swaps, len(candidate_passes))))
+    swap_times = [max(0.0, pass_events[i].t_start - 1.0) for i in chosen]
+    _apply_swaps(paths, swap_times, swap_duration, rng)
 
     return Scenario(
         key="1",
         name="simple_passes",
-        seed=1,
+        seed=seed,
         duration_s=duration_s,
         initial_holder="P1",
-        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        player_paths=paths,
         pass_events=pass_events,
     )
 
@@ -230,13 +299,17 @@ def scenario_walk_behind() -> Scenario:
     ]
     p2 = [(0.0, (850.0, 550.0))]
     p3 = [(0.0, (150.0, 550.0))]
+    paths = {"P1": p1, "P2": p2, "P3": p3}
+    # a couple of bystander swaps (P1 is busy with the walk-behind itself,
+    # so left alone) for some background confusion alongside the main trick
+    _apply_swaps(paths, [4.0, 14.0], 2.0, random.Random(2), candidates=["P2", "P3"])
     return Scenario(
         key="2",
         name="walk_behind",
         seed=2,
         duration_s=20.0,
         initial_holder="P1",
-        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        player_paths=paths,
     )
 
 
@@ -262,13 +335,16 @@ def scenario_concealed_ball() -> Scenario:
     p1 = [(0.0, (300.0, 350.0))]
     p2 = [(0.0, (780.0, 350.0))]
     p3 = [(0.0, (500.0, 600.0))]
+    paths = {"P1": p1, "P2": p2, "P3": p3}
+    # bystander swaps (P1 is concealing, left alone) for background confusion
+    _apply_swaps(paths, [3.0, 18.0], 2.0, random.Random(4), candidates=["P2", "P3"])
     return Scenario(
         key="4",
         name="concealed_ball",
         seed=4,
         duration_s=26.0,
         initial_holder="P1",
-        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        player_paths=paths,
         # two conceal/reveal cycles, so the belief recovery pattern is
         # visibly a repeatable behavior, not a one-off
         conceal_events=[ConcealEvent(5.0, 11.0, "P1"), ConcealEvent(15.0, 21.0, "P1")],
@@ -321,14 +397,17 @@ def scenario_exit_reenter() -> Scenario:
         (36.0, (300.0, 350.0)),
     ]
     p2 = [(0.0, (780.0, 350.0))]
-    p3 = [(0.0, (780.0, 600.0))]
+    p3 = [(0.0, (600.0, 600.0))]  # not directly behind P2 on the same camera ray
+    paths = {"P1": p1, "P2": p2, "P3": p3}
+    # bystander swaps (P1 is busy exiting/re-entering, left alone)
+    _apply_swaps(paths, [4.0, 24.0], 2.0, random.Random(6), candidates=["P2", "P3"])
     return Scenario(
         key="6",
         name="exit_reenter",
         seed=6,
         duration_s=40.0,
         initial_holder="P1",
-        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        player_paths=paths,
     )
 
 
