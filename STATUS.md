@@ -4,7 +4,7 @@ Honesty labels for each capability: **Built**, **Simulated**, or **Mocked**.
 
 | Capability | Label | Notes |
 |---|---|---|
-| Room, players, ball (world model) | Simulated | 2D Pygame simulation, not a real room |
+| Room, players, ball (world model) | Simulated | 2D Pygame simulation, not a real room; 6 scenarios including concealment, a hidden container, and exit/re-entry |
 | Camera / perception | Simulated | Virtual camera with FOV cone, occlusion, noise; not a real camera feed |
 | Belief model (confidence numbers) | Built | Pure code, probability math, unit tested; consumes only detection events, never ground truth |
 | Narrator (LLM explanation) | Built / Mocked | Built when `ANTHROPIC_API_KEY` is set; falls back to a template narrator (Mocked) otherwise, or on any LLM error. Never invents or adjusts probabilities; only restates belief-model numbers. Demoed offline in this environment (no API key available here). |
@@ -24,6 +24,8 @@ Honesty labels for each capability: **Built**, **Simulated**, or **Mocked**.
 
 Target for the first working demo (M0-M5) is now complete.
 
+- M6 (Scenarios 4-6): done — `sim/scenarios.py` adds `ConcealEvent` (holder puts the ball behind their back) and `ContainerEvent` (ball sits in a fixed prop, e.g. a backpack, held by no one, until someone retrieves it); exit/re-enter needed no new mechanics, just a player path that walks far enough from the camera to leave both its FOV and its range. Required zero changes to perception (M2) or belief (M3): concealment/container were already defined states perception already refused to "see", and the belief model already treats any loss of detection the same way regardless of cause. Traced all three scenarios end-to-end through perception+belief and confirmed the intended behavior: belief decays and correctly recollapses on the original holder after concealment ends, decays to UNKNOWN while the ball is genuinely in the backpack (nobody holds it) and recollapses onto the new retriever, and decays/recollapses across the exit/re-enter gap. 4 new unit tests (64 total). Fixed one real test-exposed issue: the game layer's "never pause mid-flight" rejection sampling didn't need to change, but its test wrongly assumed ground truth is always a named player -- "UNKNOWN" is a legitimate, truthful answer when a round happens to pause while the ball is hidden in the container, and should score correct if a guesser says so.
+
 ## Decisions made without asking (per working rules)
 
 - Python 3.12 used for the venv (3.11 not available on this machine; 3.12 has wheels for all required packages).
@@ -42,3 +44,6 @@ Target for the first working demo (M0-M5) is now complete.
 - "LLM alone" and "hybrid" guesses are parsed from free-text LLM answers with a simple regex (first P1/P2/P3 mention, or an "unknown/nobody/unclear" word) rather than forcing a strict machine-readable output format, to keep the narrator's prose natural. Hybrid falls back to the belief model's own top holder if nothing parses, since hybrid has that state anyway; LLM-alone falls back to UNKNOWN (an honestly "I don't know" scored outcome) since it has no belief state to fall back on.
 - The live game view replays the exact precomputed detection-event log in real time (rather than running a second independent `DetectionStream`), specifically so the belief numbers the audience watches evolve are guaranteed identical to the ones used for scoring at reveal -- a regression test (`test_live_replay_of_event_log_matches_precomputed_belief_query`) locks this in.
 - The claims/scoreboard panels are only drawn once a round reaches its question/reveal stage, not during live playback, both to reduce visual clutter before there's anything to claim and because that screen region can otherwise cover a player standing in the room's bottom-left corner.
+- The ball's "second ball optional" embellishment for the hidden-container scenario (noted as optional in the brief) was skipped: the world model is single-ball throughout (`WorldSnapshot.ball` is one `BallSnapshot`, not a list), and adding a second ball is a real architecture change, not a scenario tweak. Revisit only if there's spare time before Friday.
+- When two players are scripted to stand at the exact same coordinates (e.g. the retriever meeting the original holder at the backpack), their ground-truth circles fully overlap and only the later-drawn one is visible. Cosmetic only (ground truth is still correct underneath); not worth adding a visual separation offset for a hackathon demo.
+- A concealed or container-hidden ball is still drawn in the ground-truth view, just as a hollow ring instead of a filled circle, to make clear this is ground truth (not perception's view) per the honesty-labeling rule in the brief -- perception's own red/green detection ring already shows that the camera can't currently see it.

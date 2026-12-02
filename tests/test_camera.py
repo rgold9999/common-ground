@@ -1,4 +1,4 @@
-from sim.scenarios import scenario_simple_passes, scenario_walk_behind
+from sim.scenarios import scenario_exit_reenter, scenario_simple_passes, scenario_walk_behind
 
 from perception.camera import VirtualCamera
 from perception.stream import make_camera
@@ -29,3 +29,12 @@ def test_walk_behind_occludes_p1_partway_then_clears():
         for t in [t / 10 for t in range(50, 110)]  # t in [5.0, 11.0)
     )
     assert occluded_at_some_point
+
+
+def test_exit_reenter_truly_leaves_and_returns_to_camera_coverage():
+    cam = VirtualCamera(make_camera())
+    s = scenario_exit_reenter()
+
+    assert cam.visible_players(s.snapshot_at(0.0))["P1"] is True
+    assert cam.visible_players(s.snapshot_at(10.0))["P1"] is False
+    assert cam.visible_players(s.snapshot_at(s.duration_s))["P1"] is True

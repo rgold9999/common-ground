@@ -19,6 +19,7 @@ PLAYER_COLORS = {
 }
 BALL_COLOR = (240, 200, 60)
 OCCLUDER_COLOR = (90, 90, 100)
+CONTAINER_COLOR = (150, 110, 70)
 ROOM_BG_COLOR = (24, 24, 32)
 CAMERA_CONE_COLOR = (255, 255, 255, 40)
 
@@ -38,4 +39,11 @@ CAMERA_RANGE = 760.0
 # shadow a pillar near the camera would cast across the far half of the room.
 OCCLUDERS = [
     {"name": "pillar", "rect": (630, 310, 60, 80)},
+]
+
+# Props the ball can be hidden inside (scenario 5). Purely visual/narrative:
+# perception never checks line-of-sight to these, a hidden ball is simply
+# unseeable by definition (sim/scenarios.py ContainerEvent).
+CONTAINERS = [
+    {"name": "backpack", "pos": (200, 550), "size": 26},
 ]

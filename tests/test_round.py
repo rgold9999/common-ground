@@ -17,7 +17,11 @@ def test_play_round_returns_valid_structure(monkeypatch):
         result = play_round(scenario_key=key, rng=random.Random(1), narrator=narrator)
         assert result.scenario_key == key
         assert 0.0 < result.pause_t < SCENARIOS[key].duration_s
-        assert result.ground_truth_holder in {"P1", "P2", "P3"}
+        # "UNKNOWN" is the truthful answer whenever the pause lands while
+        # the ball is genuinely hidden in a container (scenario 5): nobody
+        # is holding it, so that's a real, scoreable ground truth, not a
+        # failure to determine one.
+        assert result.ground_truth_holder in {"P1", "P2", "P3", "UNKNOWN"}
         assert set(result.automated_guesses.keys()) == {"belief_alone", "llm_alone", "hybrid"}
         for guess in result.automated_guesses.values():
             assert guess["guess"] in {"P1", "P2", "P3", "UNKNOWN"}

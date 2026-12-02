@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from sim.config import CONTAINERS
 from sim.entities import BallSnapshot, BallState, PlayerSnapshot, WorldSnapshot
 
 Keyframe = tuple[float, tuple[float, float]]  # (t, (x, y))
@@ -50,6 +51,31 @@ class FakePassEvent:
 
 
 @dataclass(frozen=True)
+class ConcealEvent:
+    """The holder puts the ball behind their back: it stays with them, but
+    perception can never see it (see perception/camera.py), regardless of
+    whether the holder themself is visible."""
+
+    t_start: float
+    t_end: float
+    holder_id: str
+
+
+@dataclass(frozen=True)
+class ContainerEvent:
+    """The ball sits inside a fixed container (e.g. a backpack) from
+    t_start until t_end, at the container's position, held by no one.
+    retriever_id is who picks it back up at t_end (None if the scenario
+    ends while it is still hidden)."""
+
+    t_start: float
+    t_end: float
+    name: str
+    pos: tuple[float, float]
+    retriever_id: str | None = None
+
+
+@dataclass(frozen=True)
 class Scenario:
     key: str
     name: str
@@ -59,15 +85,25 @@ class Scenario:
     player_paths: dict[str, PlayerPath]
     pass_events: list[PassEvent] = field(default_factory=list)
     fake_pass_events: list[FakePassEvent] = field(default_factory=list)
+    conceal_events: list[ConcealEvent] = field(default_factory=list)
+    container_events: list[ContainerEvent] = field(default_factory=list)
 
     def player_pos(self, player_id: str, t: float) -> tuple[float, float]:
         return _pos_at(self.player_paths[player_id], t)
 
+    def _holder_changes(self) -> list[tuple[float, str]]:
+        changes = [(pe.t_end, pe.to_id) for pe in self.pass_events]
+        changes += [
+            (ce.t_end, ce.retriever_id) for ce in self.container_events if ce.retriever_id
+        ]
+        changes.sort(key=lambda item: item[0])
+        return changes
+
     def _holder_at(self, t: float) -> str:
         holder = self.initial_holder
-        for pe in self.pass_events:
-            if t >= pe.t_end:
-                holder = pe.to_id
+        for t_end, new_holder in self._holder_changes():
+            if t >= t_end:
+                holder = new_holder
         return holder
 
     def _active_pass(self, t: float) -> PassEvent | None:
@@ -83,6 +119,18 @@ class Scenario:
         for fe in self.fake_pass_events:
             if fe.t_start <= t <= fe.t_end:
                 return fe
+        return None
+
+    def _active_conceal(self, t: float) -> ConcealEvent | None:
+        for ce in self.conceal_events:
+            if ce.t_start <= t < ce.t_end:
+                return ce
+        return None
+
+    def _active_container(self, t: float) -> ContainerEvent | None:
+        for ce in self.container_events:
+            if ce.t_start <= t < ce.t_end:
+                return ce
         return None
 
     def ball_at(self, t: float) -> BallSnapshot:
@@ -101,8 +149,21 @@ class Scenario:
                 in_flight_pair=(active.from_id, active.to_id),
             )
 
+        container = self._active_container(t)
+        if container is not None:
+            return BallSnapshot(
+                pos=container.pos,
+                state=BallState.HIDDEN_CONTAINER,
+                holder=None,
+                container=container.name,
+            )
+
         holder = self._holder_at(t)
         holder_pos = self.player_pos(holder, t)
+
+        conceal = self._active_conceal(t)
+        if conceal is not None and conceal.holder_id == holder:
+            return BallSnapshot(pos=holder_pos, state=BallState.HELD_CONCEALED, holder=holder)
 
         fake = self._active_fake_pass(t)
         if fake is not None and fake.by_id == holder:
@@ -187,11 +248,87 @@ def scenario_fake_pass() -> Scenario:
     )
 
 
+def scenario_concealed_ball() -> Scenario:
+    # Same clear-of-the-pillar triangle as fake_pass; the only thing
+    # happening is P1 concealing the ball behind their back and later
+    # revealing it again, holder unchanged throughout.
+    p1 = [(0.0, (300.0, 350.0))]
+    p2 = [(0.0, (780.0, 350.0))]
+    p3 = [(0.0, (500.0, 600.0))]
+    return Scenario(
+        key="4",
+        name="concealed_ball",
+        seed=4,
+        duration_s=20.0,
+        initial_holder="P1",
+        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        conceal_events=[ConcealEvent(5.0, 12.0, "P1")],
+    )
+
+
+def scenario_hidden_container() -> Scenario:
+    backpack = CONTAINERS[0]
+    # P1 carries the ball to the backpack and leaves it there; P2 walks
+    # over and retrieves it later, so the holder actually changes hands
+    # through the hiding spot rather than back to the original holder.
+    p1 = [
+        (0.0, (300.0, 350.0)),
+        (5.0, backpack["pos"]),
+        (20.0, backpack["pos"]),
+    ]
+    p2 = [
+        (0.0, (780.0, 150.0)),
+        (14.0, backpack["pos"]),
+        (22.0, backpack["pos"]),
+    ]
+    p3 = [(0.0, (780.0, 550.0))]
+    return Scenario(
+        key="5",
+        name="hidden_container",
+        seed=5,
+        duration_s=22.0,
+        initial_holder="P1",
+        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        container_events=[
+            ContainerEvent(5.0, 14.0, backpack["name"], backpack["pos"], retriever_id="P2")
+        ],
+    )
+
+
+def scenario_exit_reenter() -> Scenario:
+    # P1 carries the ball out past the camera's range (bottom-left corner
+    # is >760px from the camera at (500, 10), see sim/config.py), then
+    # walks back into view.
+    p1 = [
+        (0.0, (300.0, 350.0)),
+        (8.0, (40.0, 680.0)),
+        (14.0, (40.0, 680.0)),
+        (22.0, (300.0, 350.0)),
+    ]
+    p2 = [(0.0, (780.0, 350.0))]
+    p3 = [(0.0, (780.0, 600.0))]
+    return Scenario(
+        key="6",
+        name="exit_reenter",
+        seed=6,
+        duration_s=24.0,
+        initial_holder="P1",
+        player_paths={"P1": p1, "P2": p2, "P3": p3},
+    )
+
+
 SCENARIOS: dict[str, Scenario] = {}
 
 
 def _register() -> None:
-    for builder in (scenario_simple_passes, scenario_walk_behind, scenario_fake_pass):
+    for builder in (
+        scenario_simple_passes,
+        scenario_walk_behind,
+        scenario_fake_pass,
+        scenario_concealed_ball,
+        scenario_hidden_container,
+        scenario_exit_reenter,
+    ):
         s = builder()
         SCENARIOS[s.key] = s
 

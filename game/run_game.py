@@ -20,6 +20,7 @@ from sim.renderer import (
     draw_ball,
     draw_belief_panel,
     draw_camera_cone,
+    draw_containers,
     draw_detection_rings,
     draw_occluders,
     draw_players,
@@ -175,6 +176,7 @@ def main() -> int:
 
         draw_room(screen)
         draw_occluders(screen)
+        draw_containers(screen, font)
         draw_camera_cone(screen)
         draw_players(screen, snap, font)
         draw_ball(screen, snap)

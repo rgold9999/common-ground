@@ -3,7 +3,8 @@
 Controls:
   space  pause / resume
   r      restart current scenario
-  1-3    choose scenario (simple_passes, walk_behind, fake_pass)
+  1-6    choose scenario (simple_passes, walk_behind, fake_pass,
+         concealed_ball, hidden_container, exit_reenter)
   g      toggle ground-truth overlay (development only)
   esc    quit
 
@@ -27,6 +28,7 @@ from sim.renderer import (
     draw_ball,
     draw_belief_panel,
     draw_camera_cone,
+    draw_containers,
     draw_detection_rings,
     draw_hud,
     draw_occluders,
@@ -92,8 +94,22 @@ def main() -> int:
                     gt_snapshot_acc = perception_acc = 0.0
                     player_detected = {pid: False for pid in world.scenario.player_paths}
                     ball_detected = False
-                elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
-                    key = {pygame.K_1: "1", pygame.K_2: "2", pygame.K_3: "3"}[event.key]
+                elif event.key in (
+                    pygame.K_1,
+                    pygame.K_2,
+                    pygame.K_3,
+                    pygame.K_4,
+                    pygame.K_5,
+                    pygame.K_6,
+                ):
+                    key = {
+                        pygame.K_1: "1",
+                        pygame.K_2: "2",
+                        pygame.K_3: "3",
+                        pygame.K_4: "4",
+                        pygame.K_5: "5",
+                        pygame.K_6: "6",
+                    }[event.key]
                     close_loggers(world.t)
                     world, gt_logger, det_stream, det_logger, belief = _new_session(key)
                     gt_snapshot_acc = perception_acc = 0.0
@@ -134,6 +150,7 @@ def main() -> int:
 
         draw_room(screen)
         draw_occluders(screen)
+        draw_containers(screen, font)
         draw_camera_cone(screen)
         draw_players(screen, snap, font)
         draw_ball(screen, snap)

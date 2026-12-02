@@ -19,6 +19,8 @@ from sim.config import (
     CAMERA_FOV_DEG,
     CAMERA_POS,
     CAMERA_RANGE,
+    CONTAINER_COLOR,
+    CONTAINERS,
     OCCLUDER_COLOR,
     OCCLUDERS,
     PLAYER_COLORS,
@@ -27,7 +29,7 @@ from sim.config import (
     ROOM_H,
     ROOM_W,
 )
-from sim.entities import WorldSnapshot
+from sim.entities import BallState, WorldSnapshot
 
 HUD_COLOR = (220, 220, 220)
 HUD_BG = (0, 0, 0)
@@ -42,6 +44,16 @@ def draw_occluders(screen: pygame.Surface) -> None:
     for occ in OCCLUDERS:
         x, y, w, h = occ["rect"]
         pygame.draw.rect(screen, OCCLUDER_COLOR, (x, y, w, h))
+
+
+def draw_containers(screen: pygame.Surface, font: pygame.font.Font) -> None:
+    for c in CONTAINERS:
+        x, y = c["pos"]
+        size = c["size"]
+        rect = (int(x - size / 2), int(y - size / 2), size, size)
+        pygame.draw.rect(screen, CONTAINER_COLOR, rect, border_radius=4)
+        label = font.render(c["name"], True, (220, 220, 220))
+        screen.blit(label, (x - label.get_width() // 2, y + size / 2 + 2))
 
 
 def draw_camera_cone(screen: pygame.Surface) -> None:
@@ -71,8 +83,14 @@ def draw_players(screen: pygame.Surface, snap: WorldSnapshot, font: pygame.font.
 
 
 def draw_ball(screen: pygame.Surface, snap: WorldSnapshot) -> None:
+    """Draws the ball's ground-truth state. A concealed or hidden ball is
+    still drawn (this is the ground-truth view, not perception's), but
+    hollow/dim to make clear at a glance that nobody can currently see it."""
     x, y = int(snap.ball.pos[0]), int(snap.ball.pos[1])
-    pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS)
+    if snap.ball.state in (BallState.HELD_CONCEALED, BallState.HIDDEN_CONTAINER):
+        pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS, width=2)
+    else:
+        pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS)
 
 
 DETECTED_RING_COLOR = (80, 230, 120)
