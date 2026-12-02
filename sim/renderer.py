@@ -1,0 +1,100 @@
+"""Pygame drawing for the room, players, ball, occluders, and camera cone.
+
+This module only draws; it never decides what is "visible" to the camera
+(that is perception's job, milestone M2). Everything drawn here is ground
+truth, which is why the ground-truth overlay toggle exists: to make clear,
+during development, that this view is not what the camera would actually see.
+"""
+
+from __future__ import annotations
+
+import math
+
+import pygame
+
+from sim.config import (
+    BALL_COLOR,
+    BALL_RADIUS,
+    CAMERA_FACING_DEG,
+    CAMERA_FOV_DEG,
+    CAMERA_POS,
+    CAMERA_RANGE,
+    OCCLUDER_COLOR,
+    OCCLUDERS,
+    PLAYER_COLORS,
+    PLAYER_RADIUS,
+    ROOM_BG_COLOR,
+    ROOM_H,
+    ROOM_W,
+)
+from sim.entities import WorldSnapshot
+
+HUD_COLOR = (220, 220, 220)
+HUD_BG = (0, 0, 0)
+
+
+def draw_room(screen: pygame.Surface) -> None:
+    screen.fill(ROOM_BG_COLOR)
+    pygame.draw.rect(screen, (60, 60, 70), (0, 0, ROOM_W, ROOM_H), width=2)
+
+
+def draw_occluders(screen: pygame.Surface) -> None:
+    for occ in OCCLUDERS:
+        x, y, w, h = occ["rect"]
+        pygame.draw.rect(screen, OCCLUDER_COLOR, (x, y, w, h))
+
+
+def draw_camera_cone(screen: pygame.Surface) -> None:
+    cx, cy = CAMERA_POS
+    half_fov = CAMERA_FOV_DEG / 2.0
+    n_segments = 24
+    points = [(cx, cy)]
+    for i in range(n_segments + 1):
+        frac = i / n_segments
+        angle_deg = (CAMERA_FACING_DEG - half_fov) + frac * CAMERA_FOV_DEG
+        rad = math.radians(angle_deg)
+        points.append((cx + CAMERA_RANGE * math.cos(rad), cy + CAMERA_RANGE * math.sin(rad)))
+
+    cone_surface = pygame.Surface((ROOM_W, ROOM_H), pygame.SRCALPHA)
+    pygame.draw.polygon(cone_surface, (255, 255, 255, 30), points)
+    screen.blit(cone_surface, (0, 0))
+    pygame.draw.circle(screen, (255, 255, 255), (int(cx), int(cy)), 6)
+
+
+def draw_players(screen: pygame.Surface, snap: WorldSnapshot, font: pygame.font.Font) -> None:
+    for pid, player in snap.players.items():
+        x, y = int(player.pos[0]), int(player.pos[1])
+        color = PLAYER_COLORS.get(pid, (200, 200, 200))
+        pygame.draw.circle(screen, color, (x, y), PLAYER_RADIUS)
+        label = font.render(pid, True, (10, 10, 10))
+        screen.blit(label, (x - label.get_width() // 2, y - label.get_height() // 2))
+
+
+def draw_ball(screen: pygame.Surface, snap: WorldSnapshot) -> None:
+    x, y = int(snap.ball.pos[0]), int(snap.ball.pos[1])
+    pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS)
+
+
+def draw_hud(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    scenario_name: str,
+    t: float,
+    duration: float,
+    paused: bool,
+    overlay_on: bool,
+    ground_truth_overlay_lines: list[str],
+) -> None:
+    lines = [
+        f"scenario: {scenario_name}  t={t:5.1f}s / {duration:.0f}s"
+        f"{'  [PAUSED]' if paused else ''}",
+        "space=pause  r=restart  1-3=scenario  g=ground-truth overlay",
+    ]
+    if overlay_on:
+        lines.extend(ground_truth_overlay_lines)
+
+    y = 8
+    for line in lines:
+        surf = font.render(line, True, HUD_COLOR)
+        screen.blit(surf, (10, y))
+        y += surf.get_height() + 2

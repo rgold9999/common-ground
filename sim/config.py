@@ -1,0 +1,39 @@
+"""Shared constants for the room, players, camera, and occluders.
+
+Positions are in pixels in a top-down room of size ROOM_W x ROOM_H.
+"""
+
+ROOM_W = 1000
+ROOM_H = 700
+
+FPS = 60
+
+PLAYER_IDS = ["P1", "P2", "P3"]
+PLAYER_RADIUS = 18
+BALL_RADIUS = 8
+
+PLAYER_COLORS = {
+    "P1": (230, 90, 90),
+    "P2": (90, 180, 230),
+    "P3": (120, 210, 120),
+}
+BALL_COLOR = (240, 200, 60)
+OCCLUDER_COLOR = (90, 90, 100)
+ROOM_BG_COLOR = (24, 24, 32)
+CAMERA_CONE_COLOR = (255, 255, 255, 40)
+
+# Ground truth snapshots are written at this interval (seconds), independent
+# of render frame rate, so replay files are a manageable size.
+SNAPSHOT_INTERVAL_S = 0.1
+
+# One fixed virtual camera, looking down (south) from near the top wall.
+CAMERA_POS = (500, 10)
+CAMERA_FACING_DEG = 90.0  # 0 = east, 90 = south (pygame y grows downward)
+CAMERA_FOV_DEG = 110.0
+CAMERA_RANGE = 760.0
+
+# Occluders: axis-aligned rects (x, y, w, h). A "pillar" is placed between
+# the camera and the middle of the room so a player can walk behind it.
+OCCLUDERS = [
+    {"name": "pillar", "rect": (460, 160, 60, 80)},
+]

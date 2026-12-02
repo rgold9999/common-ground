@@ -1,0 +1,56 @@
+from sim.entities import BallState
+from sim.scenarios import scenario_fake_pass, scenario_simple_passes, scenario_walk_behind
+
+
+def test_determinism_same_scenario_same_snapshots():
+    s1 = scenario_simple_passes()
+    s2 = scenario_simple_passes()
+    for t in [0.0, 1.0, 3.25, 7.25, 11.25, 20.0, 23.9]:
+        snap1 = s1.snapshot_at(t)
+        snap2 = s2.snapshot_at(t)
+        assert snap1.ball.pos == snap2.ball.pos
+        assert snap1.ball.holder == snap2.ball.holder
+        assert snap1.ball.state == snap2.ball.state
+        for pid in snap1.players:
+            assert snap1.players[pid].pos == snap2.players[pid].pos
+
+
+def test_simple_passes_holder_changes():
+    s = scenario_simple_passes()
+    assert s.ball_at(0.0).holder == "P1"
+    assert s.ball_at(0.0).state == BallState.HELD_VISIBLE
+
+    mid_flight = s.ball_at(3.25)
+    assert mid_flight.state == BallState.IN_FLIGHT
+    assert mid_flight.holder is None
+
+    assert s.ball_at(3.5).holder == "P2"
+    assert s.ball_at(6.9).holder == "P2"
+    assert s.ball_at(7.5).holder == "P3"
+    assert s.ball_at(11.5).holder == "P1"
+
+
+def test_in_flight_position_is_between_endpoints():
+    s = scenario_simple_passes()
+    p1_pos = s.player_pos("P1", 3.0)
+    p2_pos = s.player_pos("P2", 3.5)
+    mid = s.ball_at(3.25).pos
+    assert min(p1_pos[0], p2_pos[0]) <= mid[0] <= max(p1_pos[0], p2_pos[0])
+
+
+def test_fake_pass_never_transfers_holder():
+    s = scenario_fake_pass()
+    for t in [0.0, 4.9, 5.0, 5.4, 5.8, 6.5, 19.9]:
+        ball = s.ball_at(t)
+        assert ball.holder == "P1"
+        assert ball.state == BallState.HELD_VISIBLE
+
+
+def test_walk_behind_crosses_pillar_x_range():
+    s = scenario_walk_behind()
+    xs = [s.player_pos("P1", t)[0] for t in [0.0, 5.0, 8.0, 12.0, 20.0]]
+    assert xs == sorted(xs)  # monotonically moves right
+    assert xs[0] < 460
+    assert xs[-1] > 520
+    # at t=8 P1 should be within or past the pillar's x-span [460, 520]
+    assert s.player_pos("P1", 8.0)[0] >= 460
