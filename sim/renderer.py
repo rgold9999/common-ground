@@ -171,7 +171,7 @@ def draw_hud(
     lines = [
         f"scenario: {scenario_name}  t={t:5.1f}s / {duration:.0f}s"
         f"{'  [PAUSED]' if paused else ''}",
-        "space=pause  r=restart  1-3=scenario  g=ground-truth overlay",
+        "space=pause  r=restart  1-6=scenario  g=ground-truth overlay",
     ]
     if overlay_on:
         lines.extend(ground_truth_overlay_lines)
