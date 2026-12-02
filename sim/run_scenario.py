@@ -25,6 +25,7 @@ from sim.config import FPS, ROOM_H, ROOM_W, SNAPSHOT_INTERVAL_S
 from sim.ground_truth import GroundTruthLogger, events_due
 from sim.renderer import (
     draw_ball,
+    draw_belief_panel,
     draw_camera_cone,
     draw_detection_rings,
     draw_hud,
@@ -38,6 +39,8 @@ from sim.world import World
 from perception.config import PerceptionConfig
 from perception.stream import DetectionLogger, DetectionStream
 
+from belief.model import BeliefModel
+
 PERCEPTION_CONFIG = PerceptionConfig()
 
 
@@ -47,7 +50,8 @@ def _new_session(key: str):
     gt_logger = GroundTruthLogger(scenario)
     det_stream = DetectionStream(seed=scenario.seed, config=PERCEPTION_CONFIG)
     det_logger = DetectionLogger(scenario, PERCEPTION_CONFIG)
-    return world, gt_logger, det_stream, det_logger
+    belief = BeliefModel()
+    return world, gt_logger, det_stream, det_logger, belief
 
 
 def main() -> int:
@@ -57,7 +61,7 @@ def main() -> int:
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("menlo,consolas,monospace", 16)
 
-    world, gt_logger, det_stream, det_logger = _new_session("1")
+    world, gt_logger, det_stream, det_logger, belief = _new_session("1")
     overlay_on = True
     gt_snapshot_acc = 0.0
     perception_acc = 0.0
@@ -82,14 +86,16 @@ def main() -> int:
                     world.toggle_pause()
                 elif event.key == pygame.K_r:
                     close_loggers(world.t)
-                    world, gt_logger, det_stream, det_logger = _new_session(world.scenario.key)
+                    world, gt_logger, det_stream, det_logger, belief = _new_session(
+                        world.scenario.key
+                    )
                     gt_snapshot_acc = perception_acc = 0.0
                     player_detected = {pid: False for pid in world.scenario.player_paths}
                     ball_detected = False
                 elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
                     key = {pygame.K_1: "1", pygame.K_2: "2", pygame.K_3: "3"}[event.key]
                     close_loggers(world.t)
-                    world, gt_logger, det_stream, det_logger = _new_session(key)
+                    world, gt_logger, det_stream, det_logger, belief = _new_session(key)
                     gt_snapshot_acc = perception_acc = 0.0
                     player_detected = {pid: False for pid in world.scenario.player_paths}
                     ball_detected = False
@@ -112,6 +118,7 @@ def main() -> int:
                 perception_acc = 0.0
                 for det_event in det_stream.tick(world.t, world.snapshot()):
                     det_logger.log(det_event)
+                    belief.observe(det_event)
                     if det_event["type"] == "person_pos":
                         player_detected[det_event["id"]] = True
                     elif det_event["type"] == "person_left_view":
@@ -120,6 +127,8 @@ def main() -> int:
                         ball_detected = True
                     elif det_event["type"] == "ball_lost":
                         ball_detected = False
+            else:
+                belief.step(world.t)
 
         snap = world.snapshot()
 
@@ -129,6 +138,16 @@ def main() -> int:
         draw_players(screen, snap, font)
         draw_ball(screen, snap)
         draw_detection_rings(screen, snap, player_detected, ball_detected)
+
+        belief_query = belief.query()
+        draw_belief_panel(
+            screen,
+            font,
+            belief_query.distribution,
+            belief_query.top_holder,
+            belief_query.top_prob,
+            belief_query.entropy,
+        )
 
         gt_lines = [
             f"ball: holder={snap.ball.holder}  state={snap.ball.state.value}  "

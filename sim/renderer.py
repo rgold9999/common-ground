@@ -100,6 +100,45 @@ def draw_detection_rings(
     pygame.draw.circle(screen, ball_color, (bx, by), BALL_RADIUS + 5, width=2)
 
 
+BELIEF_PANEL_COLOR = (40, 40, 52)
+BELIEF_BAR_BG = (60, 60, 75)
+
+
+def draw_belief_panel(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    distribution: dict,
+    top_holder: str,
+    top_prob: float,
+    entropy: float,
+) -> None:
+    """Top-right panel: the belief model's probability bars. These numbers
+    are computed entirely in code (belief/model.py); nothing here is an LLM
+    guess.
+    """
+    panel_w, panel_h = 230, 150
+    x0, y0 = ROOM_W - panel_w - 10, 10
+    panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
+    pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
+    screen.blit(panel, (x0, y0))
+
+    title = font.render(f"belief: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
+    screen.blit(title, (x0 + 8, y0 + 6))
+
+    bar_x = x0 + 8
+    bar_w = panel_w - 70
+    bar_h = 16
+    y = y0 + 30
+    for state in ["P1", "P2", "P3", "UNKNOWN"]:
+        p = distribution.get(state, 0.0)
+        color = PLAYER_COLORS.get(state, (160, 160, 160))
+        pygame.draw.rect(screen, BELIEF_BAR_BG, (bar_x, y, bar_w, bar_h))
+        pygame.draw.rect(screen, color, (bar_x, y, int(bar_w * p), bar_h))
+        label = font.render(f"{state} {p:.2f}", True, HUD_COLOR)
+        screen.blit(label, (bar_x + bar_w + 4, y - 2))
+        y += bar_h + 6
+
+
 def draw_hud(
     screen: pygame.Surface,
     font: pygame.font.Font,
