@@ -2,3 +2,6 @@ pygame-ce
 numpy
 pytest
 anthropic
+# Pinned: opencv-python 5.x removed HOGDescriptor/CascadeClassifier from the
+# Python bindings, which adapters/person_detector.py relies on.
+opencv-python==4.10.0.84
