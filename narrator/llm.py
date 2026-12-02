@@ -9,6 +9,7 @@ detected and what the belief model computed from that.
 
 from __future__ import annotations
 
+import json
 import os
 
 from belief.model import BeliefQuery
@@ -33,6 +34,14 @@ support.
 
 Answer the audience's question in 1-3 short sentences, in a lively but precise tone \
 suitable for a live demo."""
+
+BLIND_SYSTEM_PROMPT = """You are one of three independent guessers in a hackathon demo \
+that tracks a ball passed between three players (P1, P2, P3) in a room. You are given \
+ONLY the raw camera detection log below: no computed probabilities, no belief state, no \
+ground truth. Infer, from this raw evidence alone, who most likely holds the ball right \
+now. State your single best guess (P1, P2, P3, or Unknown) clearly near the start of \
+your answer, then briefly explain your reasoning in 1-2 more sentences. Be honest if \
+the evidence is genuinely ambiguous -- guessing Unknown is a valid, scored answer."""
 
 
 class LLMUnavailable(Exception):
@@ -92,6 +101,42 @@ def answer(
             messages=[{"role": "user", "content": user_content}],
         )
     except Exception as exc:  # noqa: BLE001 - any failure here means "fall back"
+        raise LLMUnavailable(str(exc)) from exc
+
+    text = "".join(
+        block.text for block in response.content if getattr(block, "type", None) == "text"
+    ).strip()
+    if not text:
+        raise LLMUnavailable("empty response from model")
+    return text
+
+
+def answer_blind(
+    question: str, event_log: list[dict], config: NarratorConfig | None = None
+) -> str:
+    """The 'LLM alone' condition: no belief state, no ground truth, just the
+    raw detection log. Used to compare against the belief model and the
+    hybrid (belief + LLM) condition in the game layer's scoreboard.
+    """
+    config = config or NarratorConfig()
+    client = _client()
+    events_str = "\n".join(json.dumps(e) for e in event_log) or "(no events)"
+    user_content = f"""Audience question: "{question}"
+
+Raw camera detection events (chronological, oldest first):
+{events_str}
+
+Answer the question now, from this raw evidence alone."""
+
+    try:
+        response = client.messages.create(
+            model=config.model,
+            max_tokens=config.max_tokens,
+            temperature=config.temperature,
+            system=BLIND_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": user_content}],
+        )
+    except Exception as exc:
         raise LLMUnavailable(str(exc)) from exc
 
     text = "".join(
