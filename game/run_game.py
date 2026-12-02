@@ -1,11 +1,18 @@
-"""The game: play a scenario, pause at a random moment, collect guesses
-from the audience, the belief model alone, the LLM alone, and the hybrid
+"""The game: play a scenario, pause for a question, collect guesses from
+the audience, the belief model alone, the LLM alone, and the hybrid
 (belief + LLM), reveal ground truth, and keep score.
 
 Controls:
-  during playback   space=pause  esc=quit
+  during playback   space=pause  return=ask now  f=cycle playback speed
+                     1-6=jump to that scenario now  esc=quit
   at the question    1/2/3=guess that player, u=guess unknown
-  at the reveal       space=next round
+  at the reveal      space=next round (same scenario-selection keys work
+                      here too, to pick what the next round plays)
+
+A round auto-pauses at a random moment on its own, but you don't have to
+wait for it: press return any time during playback to ask "who has the
+ball?" right now instead -- handy for catching a fake pass or a handoff
+right as it happens rather than waiting for a random moment.
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ import sys
 import pygame
 
 from sim.config import FPS, ROOM_H, ROOM_W
+from sim.entities import BallState
 from sim.renderer import (
     draw_ball,
     draw_belief_panel,
@@ -26,6 +34,10 @@ from sim.renderer import (
     draw_players,
     draw_room,
 )
+from sim.scenarios import SCENARIOS
+
+from perception.config import PerceptionConfig
+from perception.stream import DetectionStream
 
 from belief.model import UNKNOWN, BeliefModel
 
@@ -41,7 +53,7 @@ from game.renderer import (
     draw_scoreboard,
     draw_thinking_banner,
 )
-from game.round import compute_guesses, prepare_round
+from game.round import guess_all, pick_target_pause_t
 from game.scoreboard import Scoreboard
 from game.timeline import build_custody_segments
 
@@ -51,6 +63,15 @@ GUESS_KEYS = {
     pygame.K_3: "P3",
     pygame.K_u: UNKNOWN,
 }
+SCENARIO_KEYS = {
+    pygame.K_1: "1",
+    pygame.K_2: "2",
+    pygame.K_3: "3",
+    pygame.K_4: "4",
+    pygame.K_5: "5",
+    pygame.K_6: "6",
+}
+SPEED_LEVELS = [1.0, 2.0, 4.0]
 
 PLAYING, QUESTION, THINKING, REVEAL = "playing", "question", "thinking", "reveal"
 
@@ -60,47 +81,72 @@ class GameSession:
         self.rng = rng
         self.narrator = narrator
         self.scoreboard = scoreboard
-        self.state = PLAYING
+        self.config = GameConfig()
         self.start_new_round()
 
-    def start_new_round(self) -> None:
-        # prepare_round already computed the full, deterministic event log
-        # up to pause_t. The live view replays that exact same log paced
-        # out over real time, instead of running a second independent
-        # DetectionStream -- that way the belief state the audience watches
-        # evolve is guaranteed to end up identical to the one used for
-        # scoring, with no risk of the two diverging from tick-timing jitter.
-        self.setup = prepare_round(config=GameConfig(), rng=self.rng)
+    def start_new_round(self, scenario_key: str | None = None) -> None:
+        key = scenario_key or self.rng.choice(list(SCENARIOS.keys()))
+        self.scenario = SCENARIOS[key]
+        self.target_pause_t = pick_target_pause_t(self.scenario, self.config, self.rng)
+
+        perception_config = PerceptionConfig()
+        self.det_stream = DetectionStream(seed=self.scenario.seed, config=perception_config)
+        self._perception_interval = perception_config.tick_interval_s
         self.belief = BeliefModel()
-        self.event_idx = 0
+        self.event_log: list[dict] = []
+        self._perception_acc = 0.0
+
         self.t = 0.0
-        self.player_detected = {pid: False for pid in self.setup.scenario.player_paths}
+        self.player_detected = {pid: False for pid in self.scenario.player_paths}
         self.ball_detected = False
         self.audience_guess: str | None = None
         self.automated_guesses: dict | None = None
+        self.actual_pause_t: float | None = None
+        self.ground_truth_holder: str | None = None
+        self.pending_question = False
         self.state = PLAYING
+
+    def request_question_now(self) -> None:
+        """Ask "who has the ball?" right now instead of waiting for the
+        random auto-pause. Still waits out a mid-flight moment so the
+        reveal is always a clean single holder."""
+        if self.state == PLAYING:
+            self.pending_question = True
 
     def step(self, dt: float) -> None:
         if self.state != PLAYING:
             return
-        self.t = min(self.t + dt, self.setup.pause_t)
+        self.t = min(self.t + dt, self.scenario.duration_s)
 
-        event_log = self.setup.event_log
-        while self.event_idx < len(event_log) and event_log[self.event_idx]["t"] <= self.t:
-            event = event_log[self.event_idx]
-            self.belief.observe(event)
-            if event["type"] == "person_pos":
-                self.player_detected[event["id"]] = True
-            elif event["type"] == "person_left_view":
-                self.player_detected[event["id"]] = False
-            elif event["type"] == "ball_seen":
-                self.ball_detected = True
-            elif event["type"] == "ball_lost":
-                self.ball_detected = False
-            self.event_idx += 1
-        self.belief.step(self.t)
+        self._perception_acc += dt
+        if self._perception_acc >= self._perception_interval:
+            self._perception_acc = 0.0
+            snap = self.scenario.snapshot_at(self.t)
+            for event in self.det_stream.tick(self.t, snap):
+                self.event_log.append(event)
+                self.belief.observe(event)
+                if event["type"] == "person_pos":
+                    self.player_detected[event["id"]] = True
+                elif event["type"] == "person_left_view":
+                    self.player_detected[event["id"]] = False
+                elif event["type"] == "ball_seen":
+                    self.ball_detected = True
+                elif event["type"] == "ball_lost":
+                    self.ball_detected = False
+        else:
+            self.belief.step(self.t)
 
-        if self.t >= self.setup.pause_t:
+        should_pause = self.pending_question or self.t >= self.target_pause_t
+        ball_state_now = self.scenario.ball_at(self.t).state
+        if should_pause and ball_state_now != BallState.IN_FLIGHT:
+            self.actual_pause_t = self.t
+            self.ground_truth_holder = self.scenario.ball_at(self.t).holder or UNKNOWN
+            self.state = QUESTION
+        elif self.t >= self.scenario.duration_s:
+            # scenario ran out before any pause condition landed outside a
+            # flight window (shouldn't normally happen); pause here anyway
+            self.actual_pause_t = self.t
+            self.ground_truth_holder = self.scenario.ball_at(self.t).holder or UNKNOWN
             self.state = QUESTION
 
     def record_audience_guess(self, guess: str) -> None:
@@ -108,12 +154,12 @@ class GameSession:
         self.state = THINKING
 
     def resolve_guesses(self) -> None:
-        self.automated_guesses = compute_guesses(self.setup, self.narrator)
+        self.automated_guesses = guess_all(self.event_log, self.belief.query(), self.narrator)
         all_guesses = {"audience": self.audience_guess, **{
             k: v["guess"] for k, v in self.automated_guesses.items()
         }}
         for guesser, guess in all_guesses.items():
-            self.scoreboard.record(guesser, guess == self.setup.ground_truth_holder)
+            self.scoreboard.record(guesser, guess == self.ground_truth_holder)
         self.state = REVEAL
 
 
@@ -126,7 +172,7 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
         )
         correctness = {k: None for k in ["audience", "belief_alone", "llm_alone", "hybrid"]}
     elif session.state == REVEAL and session.automated_guesses:
-        gt = session.setup.ground_truth_holder
+        gt = session.ground_truth_holder
         for k, v in session.automated_guesses.items():
             guess_text[k] = v["guess"]
         correctness["audience"] = session.audience_guess == gt
@@ -152,6 +198,8 @@ def main() -> int:
 
     running = True
     paused = False
+    speed_idx = 0
+
     while running:
         dt = clock.tick(FPS) / 1000.0
 
@@ -161,18 +209,27 @@ def main() -> int:
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
-                elif session.state == PLAYING and event.key == pygame.K_SPACE:
+                elif event.key == pygame.K_SPACE and session.state == PLAYING:
                     paused = not paused
+                elif event.key == pygame.K_RETURN and session.state == PLAYING:
+                    session.request_question_now()
+                elif event.key == pygame.K_f and session.state == PLAYING:
+                    speed_idx = (speed_idx + 1) % len(SPEED_LEVELS)
+                elif event.key in SCENARIO_KEYS and session.state in (PLAYING, REVEAL):
+                    session.start_new_round(scenario_key=SCENARIO_KEYS[event.key])
+                    paused = False
+                    speed_idx = 0
                 elif session.state == QUESTION and event.key in GUESS_KEYS:
                     session.record_audience_guess(GUESS_KEYS[event.key])
                 elif session.state == REVEAL and event.key == pygame.K_SPACE:
                     session.start_new_round()
                     paused = False
+                    speed_idx = 0
 
         if session.state == PLAYING and not paused:
-            session.step(dt)
+            session.step(dt * SPEED_LEVELS[speed_idx])
 
-        snap = session.setup.scenario.snapshot_at(session.t)
+        snap = session.scenario.snapshot_at(session.t)
 
         draw_room(screen)
         draw_occluders(screen)
@@ -182,9 +239,7 @@ def main() -> int:
         draw_ball(screen, snap)
         draw_detection_rings(screen, snap, session.player_detected, session.ball_detected)
 
-        belief_query = (
-            session.setup.belief_query if session.state != PLAYING else session.belief.query()
-        )
+        belief_query = session.belief.query()
         draw_belief_panel(
             screen,
             font,
@@ -194,8 +249,8 @@ def main() -> int:
             belief_query.entropy,
         )
 
-        segments = build_custody_segments(session.setup.event_log, session.t)
-        draw_custody_timeline(screen, font, segments, session.setup.pause_t)
+        segments = build_custody_segments(session.event_log, session.t)
+        draw_custody_timeline(screen, font, segments, session.scenario.duration_s)
         draw_footer_disclaimer(screen, font)
 
         # The claims/scoreboard panels sit where a player can be standing
@@ -207,7 +262,15 @@ def main() -> int:
             draw_claims_panel(screen, font, guess_text, correctness)
             draw_scoreboard(screen, font, scoreboard.summary())
 
-        if session.state == QUESTION:
+        if session.state == PLAYING:
+            hint = font.render(
+                f"[{session.scenario.key}] {session.scenario.name}  speed={SPEED_LEVELS[speed_idx]:.0f}x"
+                f"{'  [PAUSED]' if paused else ''}   return=ask now   1-6=jump to scenario",
+                True,
+                (200, 200, 200),
+            )
+            screen.blit(hint, (10, 10))
+        elif session.state == QUESTION:
             draw_question_prompt(screen, font)
         elif session.state == THINKING:
             draw_thinking_banner(screen, font)
@@ -215,7 +278,7 @@ def main() -> int:
             session.resolve_guesses()
             continue
         elif session.state == REVEAL:
-            draw_reveal_banner(screen, font, session.setup.ground_truth_holder)
+            draw_reveal_banner(screen, font, session.ground_truth_holder)
 
         pygame.display.flip()
 

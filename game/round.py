@@ -33,7 +33,10 @@ class RoundResult:
     automated_guesses: dict  # "belief_alone" / "llm_alone" / "hybrid" -> guess dict
 
 
-def _pick_pause_t(scenario: Scenario, config: GameConfig, rng: random.Random) -> float:
+def pick_target_pause_t(scenario: Scenario, config: GameConfig, rng: random.Random) -> float:
+    """A default auto-pause time, never mid-flight. The live game UI also
+    lets the presenter trigger the question earlier by hand; this is just
+    the fallback if nobody does."""
     lo = scenario.duration_s * config.pause_min_frac
     hi = scenario.duration_s * config.pause_max_frac
     for _ in range(config.max_flight_rejection_attempts):
@@ -67,7 +70,7 @@ def prepare_round(
 
     key = scenario_key or rng.choice(list(SCENARIOS.keys()))
     scenario = SCENARIOS[key]
-    pause_t = _pick_pause_t(scenario, config, rng)
+    pause_t = pick_target_pause_t(scenario, config, rng)
 
     perception_config = PerceptionConfig()
     det_stream = DetectionStream(seed=scenario.seed, config=perception_config)
@@ -98,15 +101,21 @@ def prepare_round(
     )
 
 
-def compute_guesses(setup: RoundSetup, narrator: Narrator) -> dict:
-    """The LLM-dependent half of a round, split out from prepare_round so a
-    live UI can play the round out visually before paying for/waiting on
-    any network call."""
+def guess_all(event_log: list[dict], belief_query: BeliefQuery, narrator: Narrator) -> dict:
+    """The LLM-dependent half of a round: all three automated guessers,
+    given whatever event log/belief state a round actually produced (either
+    prepare_round's precomputed replay, or a live game's real-time one)."""
     return {
-        "belief_alone": belief_alone_guess(setup.belief_query),
-        "llm_alone": llm_alone_guess(setup.event_log),
-        "hybrid": hybrid_guess("Who has the ball?", setup.belief_query, narrator),
+        "belief_alone": belief_alone_guess(belief_query),
+        "llm_alone": llm_alone_guess(event_log),
+        "hybrid": hybrid_guess("Who has the ball?", belief_query, narrator),
     }
+
+
+def compute_guesses(setup: RoundSetup, narrator: Narrator) -> dict:
+    """Convenience wrapper over guess_all for RoundSetup-based callers
+    (prepare_round's precomputed, non-interactive path)."""
+    return guess_all(setup.event_log, setup.belief_query, narrator)
 
 
 def play_round(
