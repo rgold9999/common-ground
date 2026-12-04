@@ -383,14 +383,17 @@ def scenario_hidden_container() -> Scenario:
     backpack = CONTAINERS[0]
     bx, by = backpack["pos"]
     # Each player gathers at their OWN spot near the backpack, not the
-    # exact same point -- standing on top of each other at the literal
-    # container position rendered as one unreadable blob of overlapping
-    # circles and labels. The ball itself (container_events' pos) still
-    # hides/is retrieved at the exact backpack position; only the
-    # players' own standing spots are offset around it.
-    p1_spot = (bx + 60.0, by)
+    # exact same point, in case two of them are ever near it at once.
+    # The ball itself (container_events' pos) still hides/is retrieved at
+    # the exact backpack position; only the players' own standing spots
+    # are offset around it.
+    # p1_spot is offset up-left rather than the more obvious bx+60 --
+    # that point turned out to sit only ~36px from P3's own home station,
+    # which just sits there idle the whole time this spot is in use.
+    p1_spot = (bx - 60.0, by - 60.0)
     p2_spot = (bx, by - 60.0)
     p3_spot = (bx, by + 60.0)
+    home = {"P1": (150.0, 200.0), "P2": (480.0, 150.0), "P3": (280.0, 580.0)}
 
     # Opening lap: a real pass circulates around the same verified-safe
     # triangle scenario 1 and fake_pass use, so there's visible ball
@@ -398,25 +401,33 @@ def scenario_hidden_container() -> Scenario:
     # silent carry-and-hide. The lap ends with P1 holding the ball again,
     # who then carries it to the backpack.
     #
-    # P1 carries the ball to the backpack and leaves it there; P2 walks
-    # over and retrieves it later. P2 then hides it again (standing right
-    # there, no need to walk anywhere) and P3 walks over for a second
-    # retrieval -- two cycles, two different retrievers, instead of one.
+    # P1 carries the ball to the backpack, hides it, and walks straight
+    # back home -- it does NOT park there for the rest of the round.
+    # P2 walks over only once it's actually time to retrieve, takes it,
+    # hides it again right there, then also walks back home. P3 does the
+    # same for the second retrieval. At most one player is ever near the
+    # backpack at a time -- that's what was actually behind "they all
+    # wind up on top of each other": not literal circle overlap (already
+    # fixed), but all three permanently parked in the same corner.
     p1 = [
-        (0.0, (150.0, 200.0)),
-        (10.0, (150.0, 200.0)),
+        (0.0, home["P1"]),
+        (10.0, home["P1"]),
         (15.0, p1_spot),
-        (40.0, p1_spot),
+        (17.0, p1_spot),
+        (21.0, home["P1"]),
+        (40.0, home["P1"]),
     ]
     p2 = [
-        (0.0, (480.0, 150.0)),
-        (10.0, (480.0, 150.0)),
+        (0.0, home["P2"]),
+        (10.0, home["P2"]),
         (24.0, p2_spot),
-        (40.0, p2_spot),
+        (26.0, p2_spot),
+        (30.0, home["P2"]),
+        (40.0, home["P2"]),
     ]
     p3 = [
-        (0.0, (280.0, 580.0)),
-        (10.0, (280.0, 580.0)),
+        (0.0, home["P3"]),
+        (10.0, home["P3"]),
         (35.0, p3_spot),
         (40.0, p3_spot),
     ]
@@ -471,6 +482,15 @@ def scenario_exit_reenter() -> Scenario:
             PassEvent(1.0, 1.5, "P1", "P2"),
             PassEvent(2.0, 2.5, "P2", "P3"),
             PassEvent(3.0, 3.5, "P3", "P1"),
+            # more real movement during each "back home" window (16-20,
+            # 36-40) between P1's exit trips, so the ball keeps changing
+            # hands throughout instead of just sitting with P1 the rest
+            # of the round -- it only ever leaves with P1 on departure
+            # because P1 is the one who walks out of frame each time.
+            PassEvent(17.0, 17.5, "P1", "P2"),
+            PassEvent(19.0, 19.5, "P2", "P1"),
+            PassEvent(37.0, 37.5, "P1", "P2"),
+            PassEvent(39.0, 39.5, "P2", "P1"),
         ],
         duration_s=40.0,
         initial_holder="P1",
