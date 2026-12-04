@@ -93,7 +93,7 @@ def test_random_scenario_choice_never_picks_the_dropped_scenarios(monkeypatch):
 
 def test_ground_truth_label_is_backpack_when_ball_hidden_in_container():
     scenario = SCENARIOS["5"]
-    ball = scenario.ball_at(9.0)  # inside the first hide window (5-14)
+    ball = scenario.ball_at(18.0)  # inside the first hide window (15-24)
     assert ground_truth_label(ball) == BACKPACK
 
 

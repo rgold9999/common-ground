@@ -35,7 +35,7 @@ PANEL_W = SIDEBAR_W - 20
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
 # round; claims/scoreboard only appear once there's something to claim.
 LEGEND_Y = 10
-LEGEND_H = 130
+LEGEND_H = 154
 BELIEF_Y = LEGEND_Y + LEGEND_H + 10
 BELIEF_H = 150
 TIMELINE_Y = BELIEF_Y + BELIEF_H + 28

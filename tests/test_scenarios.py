@@ -43,23 +43,31 @@ def test_fake_pass_nudge_never_transfers_holder():
     # fake_pass now has real passes too, so only check that the fake-out
     # nudge windows specifically never change who holds the ball
     s = scenario_fake_pass()
-    for t in [5.5, 5.7, 5.9, 6.1, 6.3]:
+    for t in [7.0, 7.2, 7.4, 7.6, 7.8]:
         ball = s.ball_at(t)
-        assert ball.holder == "P2"
+        assert ball.holder == "P3"
         assert ball.state == BallState.HELD_VISIBLE
-    for t in [15.5, 15.7, 15.9, 16.1, 16.3]:
+    for t in [16.0, 16.2, 16.4, 16.6, 16.8]:
         ball = s.ball_at(t)
-        assert ball.holder == "P1"
+        assert ball.holder == "P3"
+        assert ball.state == BallState.HELD_VISIBLE
+    for t in [25.0, 25.2, 25.4, 25.6, 25.8]:
+        ball = s.ball_at(t)
+        assert ball.holder == "P3"
         assert ball.state == BallState.HELD_VISIBLE
 
 
 def test_fake_pass_real_passes_do_transfer_holder():
+    # 3 laps of P1->P2->P3->P1 at a 3s cadence (schedule: PassEvent starts
+    # at 3, 6, 9, 12, ... 27)
     s = scenario_fake_pass()
     assert s.ball_at(0.0).holder == "P1"
     assert s.ball_at(4.0).holder == "P2"
-    assert s.ball_at(9.0).holder == "P3"
-    assert s.ball_at(14.0).holder == "P1"
-    assert s.ball_at(19.0).holder == "P2"
+    assert s.ball_at(8.0).holder == "P3"
+    assert s.ball_at(10.0).holder == "P1"
+    assert s.ball_at(13.0).holder == "P2"
+    assert s.ball_at(17.0).holder == "P3"
+    assert s.ball_at(20.0).holder == "P1"
 
 
 def test_walk_behind_crosses_pillar_x_range():

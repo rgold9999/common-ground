@@ -123,8 +123,12 @@ def draw_ball(screen: pygame.Surface, snap: WorldSnapshot) -> None:
         pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS)
 
 
-DETECTED_RING_COLOR = (80, 230, 120)
-UNDETECTED_RING_COLOR = (230, 70, 70)
+# Deliberately NOT green/red: those are too close to P3's and P1's own
+# body colors (sim.config.PLAYER_COLORS), so a detection ring in those
+# colors reads as "which player" instead of "detected or not." White/
+# orange don't collide with any player's identity color.
+DETECTED_RING_COLOR = (255, 255, 255)
+UNDETECTED_RING_COLOR = (255, 140, 0)
 
 
 def draw_detection_rings(
@@ -163,7 +167,7 @@ BELIEF_BAR_BG = (60, 60, 75)
 def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int) -> None:
     """Always-visible key: which color/label is which player or prop, so
     nobody has to memorize or guess it mid-game."""
-    panel_w, panel_h = 280, 130
+    panel_w, panel_h = 280, 154
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
@@ -185,6 +189,11 @@ def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int
     pygame.draw.rect(screen, OCCLUDER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
     text = font.render("pillar (blocks the camera)", True, HUD_COLOR)
     screen.blit(text, (x0 + 32, y))
+    y += 22
+    pygame.draw.circle(screen, DETECTED_RING_COLOR, (x0 + 16, y + 8), 8, width=2)
+    pygame.draw.circle(screen, UNDETECTED_RING_COLOR, (x0 + 36, y + 8), 8, width=2)
+    text = font.render("ring: seen / not seen now", True, HUD_COLOR)
+    screen.blit(text, (x0 + 54, y))
 
 
 def draw_belief_panel(

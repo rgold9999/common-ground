@@ -326,23 +326,33 @@ def scenario_fake_pass() -> Scenario:
     p1 = [(0.0, (150.0, 200.0))]
     p2 = [(0.0, (480.0, 150.0))]
     p3 = [(0.0, (280.0, 580.0))]
+
+    cycle = [("P1", "P2"), ("P2", "P3"), ("P3", "P1")]
+    n_laps = 3
+    interval_s = 3.0
+    pass_events = [
+        PassEvent(interval_s * (i + 1), interval_s * (i + 1) + 0.5, frm, to)
+        for i, (frm, to) in enumerate(cycle * n_laps)
+    ]
+    duration_s = interval_s * (len(pass_events) + 1)
+
+    # three fake-outs, each in a "holding" window between two real passes,
+    # by whoever actually holds the ball then (P3, in this schedule)
+    fake_pass_events = [
+        FakePassEvent(7.0, 7.8, "P3", "P1"),
+        FakePassEvent(16.0, 16.8, "P3", "P1"),
+        FakePassEvent(25.0, 25.8, "P3", "P2"),
+    ]
+
     return Scenario(
         key="3",
         name="fake_pass",
         seed=3,
-        duration_s=24.0,
+        duration_s=duration_s,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
-        pass_events=[
-            PassEvent(3.0, 3.5, "P1", "P2"),
-            PassEvent(8.0, 8.5, "P2", "P3"),
-            PassEvent(13.0, 13.5, "P3", "P1"),
-            PassEvent(18.0, 18.5, "P1", "P2"),
-        ],
-        fake_pass_events=[
-            FakePassEvent(5.5, 6.3, "P2", "P3"),
-            FakePassEvent(15.5, 16.3, "P1", "P3"),
-        ],
+        pass_events=pass_events,
+        fake_pass_events=fake_pass_events,
     )
 
 
@@ -371,35 +381,60 @@ def scenario_concealed_ball() -> Scenario:
 
 def scenario_hidden_container() -> Scenario:
     backpack = CONTAINERS[0]
+    bx, by = backpack["pos"]
+    # Each player gathers at their OWN spot near the backpack, not the
+    # exact same point -- standing on top of each other at the literal
+    # container position rendered as one unreadable blob of overlapping
+    # circles and labels. The ball itself (container_events' pos) still
+    # hides/is retrieved at the exact backpack position; only the
+    # players' own standing spots are offset around it.
+    p1_spot = (bx + 60.0, by)
+    p2_spot = (bx, by - 60.0)
+    p3_spot = (bx, by + 60.0)
+
+    # Opening lap: a real pass circulates around the same verified-safe
+    # triangle scenario 1 and fake_pass use, so there's visible ball
+    # movement before anyone heads for the backpack -- not just a single
+    # silent carry-and-hide. The lap ends with P1 holding the ball again,
+    # who then carries it to the backpack.
+    #
     # P1 carries the ball to the backpack and leaves it there; P2 walks
     # over and retrieves it later. P2 then hides it again (standing right
     # there, no need to walk anywhere) and P3 walks over for a second
     # retrieval -- two cycles, two different retrievers, instead of one.
     p1 = [
-        (0.0, (300.0, 350.0)),
-        (5.0, backpack["pos"]),
-        (30.0, backpack["pos"]),
+        (0.0, (150.0, 200.0)),
+        (10.0, (150.0, 200.0)),
+        (15.0, p1_spot),
+        (40.0, p1_spot),
     ]
     p2 = [
-        (0.0, (780.0, 150.0)),
-        (14.0, backpack["pos"]),
-        (30.0, backpack["pos"]),
+        (0.0, (480.0, 150.0)),
+        (10.0, (480.0, 150.0)),
+        (24.0, p2_spot),
+        (40.0, p2_spot),
     ]
     p3 = [
-        (0.0, (600.0, 550.0)),  # not directly behind P2 on the same camera ray
-        (25.0, backpack["pos"]),
-        (30.0, backpack["pos"]),
+        (0.0, (280.0, 580.0)),
+        (10.0, (280.0, 580.0)),
+        (35.0, p3_spot),
+        (40.0, p3_spot),
     ]
     return Scenario(
         key="5",
         name="hidden_container",
         seed=5,
-        duration_s=30.0,
+        duration_s=40.0,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
+        pass_events=[
+            PassEvent(3.0, 3.5, "P1", "P2"),
+            PassEvent(6.0, 6.5, "P2", "P3"),
+            PassEvent(9.0, 9.5, "P3", "P1"),
+        ],
         container_events=[
-            ContainerEvent(5.0, 14.0, backpack["name"], backpack["pos"], retriever_id="P2"),
-            ContainerEvent(16.0, 25.0, backpack["name"], backpack["pos"], retriever_id="P3"),
+            ContainerEvent(15.0, 24.0, backpack["name"], backpack["pos"], retriever_id="P2"),
+            ContainerEvent(26.0, 35.0, backpack["name"], backpack["pos"], retriever_id="P3"),
         ],
     )
 
@@ -429,6 +464,14 @@ def scenario_exit_reenter() -> Scenario:
         key="6",
         name="exit_reenter",
         seed=6,
+        pass_events=[
+            # a quick real lap before P1 departs at t=6, so the ball
+            # visibly moves between all three players first instead of
+            # sitting with P1 for the whole scenario
+            PassEvent(1.0, 1.5, "P1", "P2"),
+            PassEvent(2.0, 2.5, "P2", "P3"),
+            PassEvent(3.0, 3.5, "P3", "P1"),
+        ],
         duration_s=40.0,
         initial_holder="P1",
         player_paths=paths,
