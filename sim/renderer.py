@@ -132,20 +132,28 @@ def draw_detection_rings(
     snap: WorldSnapshot,
     player_detected: dict[str, bool],
     ball_detected: bool,
+    hide_undetected_ball: bool = False,
 ) -> None:
     """Draw a ring around each player/the ball showing what the virtual
     camera currently reports as detected (green) vs not (red). This is
     perception's view, separate from the ground-truth circles/positions
     drawn underneath, which are always the true state.
+
+    hide_undetected_ball skips the ball's ring entirely when it isn't
+    currently detected, instead of drawing a red one at its true position --
+    used by the game (where drawing anything at all there would give away
+    ground truth to whoever is trying to guess), never by the dev viewer
+    (where seeing ground truth next to perception's view is the point).
     """
     for pid, player in snap.players.items():
         x, y = int(player.pos[0]), int(player.pos[1])
         color = DETECTED_RING_COLOR if player_detected.get(pid) else UNDETECTED_RING_COLOR
         pygame.draw.circle(screen, color, (x, y), PLAYER_RADIUS + 5, width=2)
 
-    bx, by = int(snap.ball.pos[0]), int(snap.ball.pos[1])
-    ball_color = DETECTED_RING_COLOR if ball_detected else UNDETECTED_RING_COLOR
-    pygame.draw.circle(screen, ball_color, (bx, by), BALL_RADIUS + 5, width=2)
+    if ball_detected or not hide_undetected_ball:
+        bx, by = int(snap.ball.pos[0]), int(snap.ball.pos[1])
+        ball_color = DETECTED_RING_COLOR if ball_detected else UNDETECTED_RING_COLOR
+        pygame.draw.circle(screen, ball_color, (bx, by), BALL_RADIUS + 5, width=2)
 
 
 BELIEF_PANEL_COLOR = (40, 40, 52)

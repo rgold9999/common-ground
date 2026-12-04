@@ -257,8 +257,16 @@ def main() -> int:
         draw_containers(screen, font)
         draw_camera_cone(screen)
         draw_players(screen, snap, font)
-        draw_ball(screen, snap)
-        draw_detection_rings(screen, snap, session.player_detected, session.ball_detected)
+        # Fog of war: the ball only ever renders when the camera currently
+        # detects it. This is a guessing game -- drawing it at its true
+        # position regardless (as the sim's ground-truth dev viewer
+        # deliberately does) would let anyone just look at the screen
+        # instead of actually tracking it through occlusion/concealment.
+        if session.ball_detected:
+            draw_ball(screen, snap)
+        draw_detection_rings(
+            screen, snap, session.player_detected, session.ball_detected, hide_undetected_ball=True
+        )
 
         # sidebar: always-visible panels first
         draw_legend(screen, font, SIDEBAR_X, LEGEND_Y)
