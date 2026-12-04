@@ -198,6 +198,16 @@ Per the user's request: **"claims vs. evidence" is now "claims vs. actual"**, ea
 
 110 tests passing (4 new).
 
+## Narration banner: the embodied AI explains its own answer at reveal
+
+The user asked where "the belief + math" differs from the "raw event transcript" the LLM-only guesser reads, and whether the LLM's plain-language explanation of the math (the hybrid guesser's own reasoning) could be surfaced at reveal time as the embodied AI "stating it." Checking `game/guessers.py` confirmed this already exists and was being thrown away: `hybrid_guess()` calls the `Narrator`, which returns a full free-text explanation in its `detail` field, but only a single parsed player-letter (`guess`) was ever kept for the claims panel.
+
+Added `draw_narration_banner()` in `game/renderer.py`: a full-width strip at the very bottom of the window, labeled "embodied AI says:", shown only at REVEAL, rendering `session.automated_guesses["hybrid"]["detail"]` -- the same text the hybrid guesser already computed, not a new LLM call or a new feature. A small greedy word-wrapper (`_wrap_to_lines`) caps it at 2 lines and ellipsizes if the LLM runs long, since unlike every other sidebar string this one's length isn't known ahead of time. `GAME_WINDOW_H` grew by `NARRATION_H` (86px) to fit it without crowding the scoreboard above it.
+
+116 tests passing (6 new, `tests/test_narration_banner.py`): wrap-to-1-line, wrap-to-2-lines, ellipsis truncation, empty text, the banner staying inside the window, and a render smoke test.
+
+**Conceptual note for the pitch, since the user asked directly:** the belief model and the LLM-only guesser read the *same* camera detection events (`event_log` -- there is only one stream, produced by `perception/stream.py` and consumed by both `belief.observe()` and the LLM-only prompt). The difference is never the data, only what processes it: belief/math runs a continuous Bayesian update with occlusion/reachability physics baked in (`belief/model.py`); LLM-only gets that same event log dumped as plain text and reasons over it informally, once, with no running probability model behind it. The embodied AI (hybrid) is the only guesser that gets both -- the belief's computed distribution and the same raw transcript -- which is exactly what it's explaining in the new narration banner.
+
 ## Background music during active play
 
 The user asked for background music while the ball/players are moving. Added a procedurally synthesized ambient loop (`assets/audio/generate_background_loop.py`, output committed as `assets/audio/background_loop.wav`) -- a soft A-minor pad plus a subtle tracking "tick" every 0.5s, 8 seconds long and seamless (every frequency and event timing is an exact multiple of 1/8s, so there's no phase jump or click where it repeats). Fully generated in code, not sourced from anywhere, so there's no licensing question.

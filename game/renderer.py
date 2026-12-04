@@ -35,7 +35,12 @@ GAME_WINDOW_W = ROOM_W + SIDEBAR_W
 # and only outlines the room's own 1000x700 rect, so the extra strip
 # below the room on the left just reads as plain background, same as
 # the sidebar's own gaps between panels; nothing else needs to change.
-GAME_WINDOW_H = 840
+# NARRATION_H below reserves a further strip for the narration banner,
+# which only ever draws at REVEAL -- the gap reads as plain background
+# the rest of the time, same as any other row.
+NARRATION_H = 86
+GAME_WINDOW_H = 840 + NARRATION_H
+NARRATION_Y = GAME_WINDOW_H - NARRATION_H
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -242,3 +247,54 @@ def draw_scoreboard(screen: pygame.Surface, font: pygame.font.Font, summary: lis
         screen.blit(font.render(f"{row['correct']}/{row['total']}", True, TEXT_COLOR), (col_score_x, y))
         screen.blit(font.render(f"{row['accuracy']:.0%}", True, TEXT_COLOR), (col_acc_x, y))
         y += 24
+
+
+def _wrap_to_lines(font: pygame.font.Font, text: str, max_w: int, max_lines: int) -> list[str]:
+    """Greedy word-wrap against the real font, capped at max_lines (the
+    last one ellipsized if the text doesn't fit) -- this banner's text is
+    free-form LLM/template output, so unlike every other sidebar string
+    its length isn't known ahead of time."""
+    words = text.split()
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if font.size(candidate)[0] <= max_w:
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = word
+        if len(lines) == max_lines:
+            break
+    if current and len(lines) < max_lines:
+        lines.append(current)
+
+    if len(lines) == max_lines:
+        last = lines[-1]
+        while font.size(f"{last}...")[0] > max_w and " " in last:
+            last = last.rsplit(" ", 1)[0]
+        remaining_words = text.split()[sum(len(l.split()) for l in lines[:-1]) :]
+        if " ".join(remaining_words) != last:
+            last = f"{last}..."
+        lines[-1] = last
+    return lines
+
+
+def draw_narration_banner(screen: pygame.Surface, font: pygame.font.Font, text: str) -> None:
+    """The embodied AI (the hybrid guesser) explaining its own answer, in
+    its own words, right under the scoreboard it just contributed a row
+    to -- reusing the same narrator call hybrid_guess() already makes
+    each round (game/guessers.py), not a separate explanation feature.
+    Only ever drawn at REVEAL, once there's something to explain."""
+    panel_w, panel_h = GAME_WINDOW_W - 20, NARRATION_H - 10
+    x0, y0 = 10, NARRATION_Y
+    panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
+    pygame.draw.rect(panel, (*PANEL_BG, 230), (0, 0, panel_w, panel_h), border_radius=6)
+    screen.blit(panel, (x0, y0))
+
+    label = font.render("embodied AI says:", True, (170, 200, 255))
+    screen.blit(label, (x0 + 10, y0 + 6))
+
+    for i, line in enumerate(_wrap_to_lines(font, text, panel_w - 20, max_lines=2)):
+        screen.blit(font.render(line, True, TEXT_COLOR), (x0 + 10, y0 + 28 + i * 20))

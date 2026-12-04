@@ -58,6 +58,7 @@ from game.renderer import (
     SIDEBAR_X,
     draw_claims_panel,
     draw_custody_timeline,
+    draw_narration_banner,
     draw_question_prompt,
     draw_reveal_banner,
     draw_scoreboard,
@@ -388,6 +389,8 @@ def main() -> int:
             continue
         elif session.state == REVEAL:
             draw_reveal_banner(screen, font, big_font, session.ground_truth_holder)
+            if session.automated_guesses:
+                draw_narration_banner(screen, font, session.automated_guesses["hybrid"]["detail"])
 
         pygame.display.flip()
 
