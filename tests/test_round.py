@@ -109,17 +109,17 @@ def test_guess_is_correct_exact_match():
     assert guess_is_correct(BACKPACK, BACKPACK) is True
 
 
-def test_guess_is_correct_forgives_unknown_when_truth_is_backpack():
-    # the belief model/LLM-alone/hybrid can't express "it's in the
-    # backpack" specifically (their vocabulary is P1/P2/P3/UNKNOWN), so
-    # UNKNOWN is treated as correct when the truth is BACKPACK
-    assert guess_is_correct("UNKNOWN", BACKPACK) is True
-    # but not the reverse: guessing BACKPACK when it's actually unclear
-    # (or held by someone) is not automatically correct
+def test_guess_is_correct_does_not_forgive_unknown_for_backpack():
+    # UNKNOWN used to be scored as correct whenever the truth was
+    # BACKPACK, on the reasoning that belief_alone/llm_alone/hybrid have
+    # no vocabulary to say "it's in the backpack" -- but an honest "I
+    # don't know" is still not the same fact as "it's in the backpack",
+    # and crediting it as correct overstated these guessers' accuracy.
+    assert guess_is_correct("UNKNOWN", BACKPACK) is False
     assert guess_is_correct(BACKPACK, "UNKNOWN") is False
     assert guess_is_correct(BACKPACK, "P1") is False
-    # and UNKNOWN is not just always correct -- only when truth is BACKPACK
     assert guess_is_correct("UNKNOWN", "P1") is False
+    assert guess_is_correct("UNKNOWN", "UNKNOWN") is True
 
 
 def test_live_replay_of_event_log_matches_precomputed_belief_query():

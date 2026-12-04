@@ -43,15 +43,18 @@ def ground_truth_label(ball: BallSnapshot) -> str:
 
 
 def guess_is_correct(guess: str, ground_truth: str) -> bool:
-    """A guess scores correct on an exact match, or when the ball was
-    genuinely in the backpack and the guesser said UNKNOWN -- the belief
-    model and the LLM-alone/hybrid guessers have no way to express "it's in
-    the backpack" specifically (their vocabulary is P1/P2/P3/UNKNOWN), so
-    UNKNOWN is the closest correct answer available to them. The audience
-    gets the more precise BACKPACK option and is scored on it directly."""
-    if guess == ground_truth:
-        return True
-    return ground_truth == BACKPACK and guess == UNKNOWN
+    """Exact match only. UNKNOWN used to be forgiven as "correct" whenever
+    the truth was BACKPACK, on the reasoning that belief_alone/llm_alone/
+    hybrid have no vocabulary to say "it's in the backpack" (they only
+    ever output P1/P2/P3/UNKNOWN), so UNKNOWN was "the closest correct
+    answer available to them." On reflection that's not honest scoring:
+    an honest admission of not knowing is still not the same fact as "it's
+    in the backpack," and crediting it as correct overstates these
+    guessers' accuracy to anyone watching the scoreboard. A guesser that
+    structurally cannot express the right answer should score as wrong on
+    that round, not as secretly correct -- that gap in its vocabulary is
+    itself a real, worth-showing limitation, not something to paper over."""
+    return guess == ground_truth
 
 
 @dataclass
