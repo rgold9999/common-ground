@@ -71,6 +71,22 @@ GUESSER_LABELS = {
 }
 SCOREBOARD_LABELS = GUESSER_LABELS
 
+# Live audiences kept losing track of what actually differs between the
+# three non-audience guessers, even after the naming cleanup above --
+# the names alone don't say what each one does or doesn't see. These
+# spell it out, parallel across rows so the pattern (camera is common to
+# all three; math and LLM are the two things being toggled) reads at a
+# glance: belief only has the math but not the LLM, LLM only has the LLM
+# but not the math, embodied AI has both. Claims-panel only -- the
+# scoreboard's columns are too narrow for this, so SCOREBOARD_LABELS
+# above (short names) is unchanged.
+CLAIMS_LABELS = {
+    "audience": "audience",
+    "belief_alone": "belief only (cam+math)",
+    "llm_alone": "LLM only (cam, no math)",
+    "hybrid": "embodied AI (cam+math+LLM)",
+}
+
 
 def draw_claims_panel(
     screen: pygame.Surface,
@@ -91,7 +107,7 @@ def draw_claims_panel(
 
     y = y0 + 48
     for guesser in ["audience", "belief_alone", "llm_alone", "hybrid"]:
-        label = GUESSER_LABELS[guesser]
+        label = CLAIMS_LABELS[guesser]
         guess = guess_text.get(guesser, "?")
         is_correct = correctness.get(guesser)
         color = (

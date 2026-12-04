@@ -52,7 +52,12 @@ def test_claims_panel_subtitle_and_rows_fit():
     # x0+8, guess line (with the longest possible suffix) at x0+20
     panel_w = 300
     assert _fits("guesses this round:", panel_w - 16)
-    for label in ("audience", "belief only", "LLM only", "embodied AI"):
+    for label in (
+        "audience",
+        "belief only (cam+math)",
+        "LLM only (cam, no math)",
+        "embodied AI (cam+math+LLM)",
+    ):
         assert _fits(label, panel_w - 16)
     for guess in ("UNKNOWN", "BACKPACK", "P1", "P2", "P3"):
         for suffix in (" (correct)", " (wrong)"):
