@@ -36,9 +36,19 @@ class RoundResult:
 def pick_target_pause_t(scenario: Scenario, config: GameConfig, rng: random.Random) -> float:
     """A default auto-pause time, never mid-flight. The live game UI also
     lets the presenter trigger the question earlier by hand; this is just
-    the fallback if nobody does."""
+    the fallback if nobody does.
+
+    Also never pauses before min_pass_events_before_pause completed ball
+    movements, when the scenario has that many scripted -- otherwise a
+    scenario with a long tail of passes (e.g. simple_passes' 30) could get
+    cut short by pause_min_frac long before most of them ever happened.
+    """
     lo = scenario.duration_s * config.pause_min_frac
     hi = scenario.duration_s * config.pause_max_frac
+    if scenario.pass_events and config.min_pass_events_before_pause > 0:
+        idx = min(config.min_pass_events_before_pause, len(scenario.pass_events)) - 1
+        lo = max(lo, scenario.pass_events[idx].t_end)
+    hi = max(hi, lo)
     for _ in range(config.max_flight_rejection_attempts):
         t = rng.uniform(lo, hi)
         if scenario.ball_at(t).state != BallState.IN_FLIGHT:

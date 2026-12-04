@@ -7,7 +7,8 @@ from belief.model import BeliefModel
 
 from narrator.narrator import Narrator
 
-from game.round import play_round, prepare_round
+from game.config import GameConfig
+from game.round import pick_target_pause_t, play_round, prepare_round
 
 
 def test_play_round_returns_valid_structure(monkeypatch):
@@ -30,12 +31,25 @@ def test_play_round_returns_valid_structure(monkeypatch):
 def test_pause_t_never_lands_mid_flight(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     narrator = Narrator(use_llm=False)
-    scenario = SCENARIOS["1"]  # has 5 passes, so plenty of flight windows to avoid
+    scenario = SCENARIOS["1"]  # has 30 passes, so plenty of flight windows to avoid
     for seed in range(30):
         result = play_round(
             scenario_key="1", rng=random.Random(seed), narrator=narrator
         )
         assert scenario.ball_at(result.pause_t).state != BallState.IN_FLIGHT
+
+
+def test_pause_t_shows_at_least_the_minimum_pass_count():
+    """A round must not be allowed to auto-pause so early that it cuts off
+    well before min_pass_events_before_pause completed ball movements --
+    otherwise a scenario with many scripted passes (e.g. simple_passes'
+    30) could get cut short long before most of them ever played out."""
+    config = GameConfig()
+    scenario = SCENARIOS["1"]
+    for seed in range(20):
+        t = pick_target_pause_t(scenario, config, random.Random(seed))
+        passes_done = sum(1 for pe in scenario.pass_events if pe.t_end <= t)
+        assert passes_done >= config.min_pass_events_before_pause
 
 
 def test_ground_truth_matches_scenario_at_pause_t(monkeypatch):
