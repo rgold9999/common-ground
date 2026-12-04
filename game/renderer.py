@@ -35,12 +35,7 @@ GAME_WINDOW_W = ROOM_W + SIDEBAR_W
 # and only outlines the room's own 1000x700 rect, so the extra strip
 # below the room on the left just reads as plain background, same as
 # the sidebar's own gaps between panels; nothing else needs to change.
-# NARRATION_H below reserves a further strip for the narration banner,
-# which only ever draws at REVEAL -- the gap reads as plain background
-# the rest of the time, same as any other row.
-NARRATION_H = 86
-GAME_WINDOW_H = 840 + NARRATION_H
-NARRATION_Y = GAME_WINDOW_H - NARRATION_H
+GAME_WINDOW_H = 840
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -197,13 +192,30 @@ def draw_thinking_banner(screen: pygame.Surface, font: pygame.font.Font) -> None
 
 
 def draw_reveal_banner(
-    screen: pygame.Surface, font: pygame.font.Font, big_font: pygame.font.Font, ground_truth_holder: str
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    big_font: pygame.font.Font,
+    ground_truth_holder: str,
+    hybrid_explanation: str | None = None,
 ) -> None:
     """Deliberately large and high-contrast: this is the one moment that
-    must be unmistakable, not just another small panel among others."""
-    panel_w, panel_h = 560, 110
+    must be unmistakable, not just another small panel among others.
+
+    Also where the embodied AI's own explanation of its answer shows up
+    (hybrid_guess()'s "detail" text, computed every round and otherwise
+    discarded) -- it grows this same top-center banner downward rather
+    than living in its own strip at the bottom of the window, which read
+    as too easy to miss or clip on a shorter screen."""
+    panel_w = 620
     x0 = ROOM_W // 2 - panel_w // 2
     y0 = 40
+    explanation_lines = (
+        _wrap_to_lines(font, hybrid_explanation, panel_w - 40, max_lines=2)
+        if hybrid_explanation
+        else []
+    )
+    panel_h = 110 if not explanation_lines else 124 + len(explanation_lines) * 20 + 8
+
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (15, 60, 30, 245), (0, 0, panel_w, panel_h), border_radius=10)
     pygame.draw.rect(panel, (80, 230, 120), (0, 0, panel_w, panel_h), width=3, border_radius=10)
@@ -219,6 +231,13 @@ def draw_reveal_banner(
     screen.blit(text, (x0 + panel_w // 2 - text.get_width() // 2, y0 + 50))
     hint = font.render("[space] next round   [1-4] jump to a scenario", True, (190, 190, 190))
     screen.blit(hint, (x0 + panel_w // 2 - hint.get_width() // 2, y0 + 74))
+
+    if explanation_lines:
+        pygame.draw.line(screen, (60, 110, 75), (x0 + 16, y0 + 98), (x0 + panel_w - 16, y0 + 98), width=1)
+        label = font.render("embodied AI says:", True, (170, 230, 190))
+        screen.blit(label, (x0 + 16, y0 + 104))
+        for i, line in enumerate(explanation_lines):
+            screen.blit(font.render(line, True, TEXT_COLOR), (x0 + 16, y0 + 124 + i * 20))
 
 
 def draw_scoreboard(screen: pygame.Surface, font: pygame.font.Font, summary: list[dict]) -> None:
@@ -279,22 +298,3 @@ def _wrap_to_lines(font: pygame.font.Font, text: str, max_w: int, max_lines: int
             last = f"{last}..."
         lines[-1] = last
     return lines
-
-
-def draw_narration_banner(screen: pygame.Surface, font: pygame.font.Font, text: str) -> None:
-    """The embodied AI (the hybrid guesser) explaining its own answer, in
-    its own words, right under the scoreboard it just contributed a row
-    to -- reusing the same narrator call hybrid_guess() already makes
-    each round (game/guessers.py), not a separate explanation feature.
-    Only ever drawn at REVEAL, once there's something to explain."""
-    panel_w, panel_h = GAME_WINDOW_W - 20, NARRATION_H - 10
-    x0, y0 = 10, NARRATION_Y
-    panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
-    pygame.draw.rect(panel, (*PANEL_BG, 230), (0, 0, panel_w, panel_h), border_radius=6)
-    screen.blit(panel, (x0, y0))
-
-    label = font.render("embodied AI says:", True, (170, 200, 255))
-    screen.blit(label, (x0 + 10, y0 + 6))
-
-    for i, line in enumerate(_wrap_to_lines(font, text, panel_w - 20, max_lines=2)):
-        screen.blit(font.render(line, True, TEXT_COLOR), (x0 + 10, y0 + 28 + i * 20))

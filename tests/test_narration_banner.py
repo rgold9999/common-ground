@@ -1,9 +1,14 @@
-"""The narration banner surfaces the hybrid guesser's own explanation
+"""The reveal banner grows to show the hybrid guesser's own explanation
 text (game/guessers.py's hybrid_guess "detail", already computed every
-round and previously discarded) at REVEAL. Its text is free-form
-LLM/template output, unlike every other sidebar string, so its length
-isn't known ahead of time -- these checks are about wrapping/truncating
-whatever comes back, not a fixed string fitting a fixed box.
+round and previously discarded). It lives in the same top-center banner
+used by every other build -- a separate strip at the very bottom of a
+tall window turned out too easy to miss or clip on a shorter screen, so
+it does not get its own on-screen position to re-litigate here.
+
+Its text is free-form LLM/template output, unlike every other sidebar
+string, so its length isn't known ahead of time -- these checks are
+about wrapping/truncating whatever comes back, not a fixed string
+fitting a fixed box.
 """
 
 import os
@@ -15,16 +20,12 @@ import pygame
 pygame.init()
 pygame.font.init()
 
-from game.renderer import (
-    GAME_WINDOW_H,
-    GAME_WINDOW_W,
-    NARRATION_H,
-    NARRATION_Y,
-    _wrap_to_lines,
-    draw_narration_banner,
-)
+from sim.config import ROOM_BG_COLOR, ROOM_H, ROOM_W
+from sim.renderer import draw_room
+from game.renderer import GAME_WINDOW_W, _wrap_to_lines, draw_reveal_banner
 
 FONT = pygame.font.SysFont("menlo,consolas,monospace", 16)
+BIG_FONT = pygame.font.SysFont("menlo,consolas,monospace", 28)
 
 
 def test_wrap_to_lines_short_text_fits_on_one_line():
@@ -55,17 +56,29 @@ def test_wrap_to_lines_handles_empty_text():
     assert _wrap_to_lines(FONT, "", max_w=300, max_lines=2) == []
 
 
-def test_narration_banner_sits_fully_inside_the_window():
-    assert NARRATION_Y + NARRATION_H <= GAME_WINDOW_H
+def test_reveal_banner_without_explanation_is_unchanged_smoke():
+    screen = pygame.Surface((GAME_WINDOW_W, 840))
+    draw_reveal_banner(screen, FONT, BIG_FONT, "P1")
 
 
-def test_draw_narration_banner_smoke():
-    screen = pygame.Surface((GAME_WINDOW_W, GAME_WINDOW_H))
-    for text in (
-        "",
-        "P1 most likely has the ball, at 61% confidence.",
-        "Unknown right now. Nobody is confidently holding the ball, since "
-        "the camera lost it behind the pillar before any handoff was seen "
-        "and nobody has come back into view close enough to it since.",
-    ):
-        draw_narration_banner(screen, FONT, text)
+def test_reveal_banner_with_explanation_stays_near_the_top_of_the_room():
+    # top-center, same real estate the question/thinking banners already
+    # use -- never pushed down near the bottom of the window, which is
+    # exactly what the user flagged as unreadable about the earlier,
+    # separate bottom-strip version of this feature.
+    screen = pygame.Surface((GAME_WINDOW_W, 840))
+    draw_room(screen)
+    draw_reveal_banner(
+        screen,
+        FONT,
+        BIG_FONT,
+        "P1",
+        "Unknown right now. Nobody is confidently holding the ball, since the "
+        "camera lost it behind the pillar before any handoff was seen and "
+        "nobody has come back into view close enough to it since.",
+    )
+    cx = ROOM_W // 2
+    # even with a 2-line explanation the banner's bottom edge (~y=212)
+    # lands well short of mid-room; a point at mid-room must still be
+    # plain background, not banner
+    assert screen.get_at((cx, ROOM_H // 2)) == (*ROOM_BG_COLOR, 255)
