@@ -80,10 +80,19 @@ SCOREBOARD_LABELS = GUESSER_LABELS
 # but not the math, embodied AI has both. Claims-panel only -- the
 # scoreboard's columns are too narrow for this, so SCOREBOARD_LABELS
 # above (short names) is unchanged.
+#
+# llm_alone's descriptor got a second round of live feedback: "doesn't
+# embodied AI always have an LLM, so what's the point of LLM alone?"
+# People weren't missing the inputs (cam/math/LLM reads fine) -- they
+# didn't know WHY this row exists at all. It's not a weaker version of
+# embodied AI for its own sake: it's today's common "chatbot read the
+# camera log" pattern (no tracking math underneath), shown specifically
+# to demonstrate that embodied AI beats it. "chatbot" names that role
+# directly instead of only listing its inputs.
 CLAIMS_LABELS = {
     "audience": "audience",
     "belief_alone": "belief only (cam+math)",
-    "llm_alone": "LLM only (cam, no math)",
+    "llm_alone": "LLM only (chatbot, no math)",
     "hybrid": "embodied AI (cam+math+LLM)",
 }
 
