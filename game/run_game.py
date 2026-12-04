@@ -63,7 +63,14 @@ from game.renderer import (
     draw_scoreboard,
     draw_thinking_banner,
 )
-from game.round import BACKPACK, ground_truth_label, guess_all, guess_is_correct, pick_target_pause_t
+from game.round import (
+    BACKPACK,
+    PLAYABLE_SCENARIO_KEYS,
+    ground_truth_label,
+    guess_all,
+    guess_is_correct,
+    pick_target_pause_t,
+)
 from game.scoreboard import Scoreboard
 from game.timeline import build_custody_segments
 
@@ -74,13 +81,14 @@ GUESS_KEYS = {
     pygame.K_u: UNKNOWN,
     pygame.K_b: BACKPACK,
 }
+# Game-facing keys 1-4 map to the 4 playable scenarios in order (not
+# necessarily scenario "1".."4" -- see PLAYABLE_SCENARIO_KEYS). The on-screen
+# hint always shows the scenario's name too, so this never needs memorizing.
 SCENARIO_KEYS = {
-    pygame.K_1: "1",
-    pygame.K_2: "2",
-    pygame.K_3: "3",
-    pygame.K_4: "4",
-    pygame.K_5: "5",
-    pygame.K_6: "6",
+    pygame.K_1: PLAYABLE_SCENARIO_KEYS[0],
+    pygame.K_2: PLAYABLE_SCENARIO_KEYS[1],
+    pygame.K_3: PLAYABLE_SCENARIO_KEYS[2],
+    pygame.K_4: PLAYABLE_SCENARIO_KEYS[3],
 }
 SPEED_LEVELS = [1.0, 2.0, 4.0, 8.0, 16.0]
 
@@ -96,7 +104,7 @@ class GameSession:
         self.start_new_round()
 
     def start_new_round(self, scenario_key: str | None = None) -> None:
-        key = scenario_key or self.rng.choice(list(SCENARIOS.keys()))
+        key = scenario_key or self.rng.choice(PLAYABLE_SCENARIO_KEYS)
         self.scenario = SCENARIOS[key]
         self.target_pause_t = pick_target_pause_t(self.scenario, self.config, self.rng)
 
@@ -245,7 +253,7 @@ def main() -> int:
 
         draw_room(screen)
         draw_floor_grid(screen)
-        draw_occluders(screen)
+        draw_occluders(screen, font)
         draw_containers(screen, font)
         draw_camera_cone(screen)
         draw_players(screen, snap, font)

@@ -23,6 +23,13 @@ from game.guessers import belief_alone_guess, hybrid_guess, llm_alone_guess
 
 BACKPACK = "BACKPACK"
 
+# The user played all 6 scenarios and asked to trim to 4: walk_behind (2)
+# and concealed_ball (4) were the two flagged as showing too little ball
+# movement to be engaging rounds. sim/scenarios.py and its tests are
+# untouched -- this only changes which keys the game itself will pick
+# randomly or offer, not what exists or what's validated.
+PLAYABLE_SCENARIO_KEYS = ["1", "3", "5", "6"]
+
 
 def ground_truth_label(ball: BallSnapshot) -> str:
     """The reveal-able truth for a paused moment: a named player, BACKPACK
@@ -110,7 +117,7 @@ def prepare_round(
     config = config or GameConfig()
     rng = rng or random.Random()
 
-    key = scenario_key or rng.choice(list(SCENARIOS.keys()))
+    key = scenario_key or rng.choice(PLAYABLE_SCENARIO_KEYS)
     scenario = SCENARIOS[key]
     pause_t = pick_target_pause_t(scenario, config, rng)
 

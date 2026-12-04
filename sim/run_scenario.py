@@ -149,7 +149,7 @@ def main() -> int:
         snap = world.snapshot()
 
         draw_room(screen)
-        draw_occluders(screen)
+        draw_occluders(screen, font)
         draw_containers(screen, font)
         draw_camera_cone(screen)
         draw_players(screen, snap, font)

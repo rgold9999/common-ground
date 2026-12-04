@@ -53,10 +53,12 @@ def draw_floor_grid(screen: pygame.Surface) -> None:
         pygame.draw.line(screen, GRID_COLOR, (0, y), (ROOM_W, y), width=1)
 
 
-def draw_occluders(screen: pygame.Surface) -> None:
+def draw_occluders(screen: pygame.Surface, font: pygame.font.Font) -> None:
     for occ in OCCLUDERS:
         x, y, w, h = occ["rect"]
         pygame.draw.rect(screen, OCCLUDER_COLOR, (x, y, w, h))
+        label = font.render(f"{occ['name']} (blocks the camera's view)", True, (200, 200, 200))
+        screen.blit(label, (x + w / 2 - label.get_width() / 2, y + h + 4))
 
 
 def draw_containers(screen: pygame.Surface, font: pygame.font.Font) -> None:
@@ -87,12 +89,27 @@ def draw_camera_cone(screen: pygame.Surface) -> None:
 
 
 def draw_players(screen: pygame.Surface, snap: WorldSnapshot, font: pygame.font.Font) -> None:
+    """Draws each player as a small person (head + body) rather than a
+    flat disc. The body stays exactly at the player's logical position --
+    that's also where a held ball renders, and where perception/occlusion
+    geometry is computed from -- so a tiny head above it, and the id label
+    below it, are purely cosmetic and never collide with the ball."""
     for pid, player in snap.players.items():
         x, y = int(player.pos[0]), int(player.pos[1])
         color = PLAYER_COLORS.get(pid, (200, 200, 200))
+
         pygame.draw.circle(screen, color, (x, y), PLAYER_RADIUS)
-        label = font.render(pid, True, (10, 10, 10))
-        screen.blit(label, (x - label.get_width() // 2, y - label.get_height() // 2))
+        head_radius = PLAYER_RADIUS // 2 + 1
+        head_y = y - PLAYER_RADIUS - head_radius + 3
+        pygame.draw.circle(screen, color, (x, head_y), head_radius)
+
+        label = font.render(pid, True, (235, 235, 235))
+        label_x = x - label.get_width() // 2
+        label_y = y + PLAYER_RADIUS + 4
+        badge = pygame.Surface((label.get_width() + 6, label.get_height() + 2), pygame.SRCALPHA)
+        pygame.draw.rect(badge, (0, 0, 0, 160), badge.get_rect(), border_radius=3)
+        screen.blit(badge, (label_x - 3, label_y - 1))
+        screen.blit(label, (label_x, label_y))
 
 
 def draw_ball(screen: pygame.Surface, snap: WorldSnapshot) -> None:
@@ -138,7 +155,7 @@ BELIEF_BAR_BG = (60, 60, 75)
 def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int) -> None:
     """Always-visible key: which color/label is which player or prop, so
     nobody has to memorize or guess it mid-game."""
-    panel_w, panel_h = 280, 108
+    panel_w, panel_h = 280, 130
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
@@ -155,6 +172,10 @@ def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int
         y += 18
     pygame.draw.rect(screen, CONTAINER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
     text = font.render("backpack (prop)", True, HUD_COLOR)
+    screen.blit(text, (x0 + 32, y))
+    y += 18
+    pygame.draw.rect(screen, OCCLUDER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
+    text = font.render("pillar (blocks the camera)", True, HUD_COLOR)
     screen.blit(text, (x0 + 32, y))
 
 

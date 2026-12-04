@@ -10,6 +10,7 @@ from narrator.narrator import Narrator
 from game.config import GameConfig
 from game.round import (
     BACKPACK,
+    PLAYABLE_SCENARIO_KEYS,
     ground_truth_label,
     guess_is_correct,
     pick_target_pause_t,
@@ -72,6 +73,22 @@ def test_random_scenario_choice_when_key_omitted(monkeypatch):
     narrator = Narrator(use_llm=False)
     result = play_round(rng=random.Random(42), narrator=narrator)
     assert result.scenario_key in SCENARIOS
+
+
+def test_random_scenario_choice_never_picks_the_dropped_scenarios(monkeypatch):
+    """walk_behind (2) and concealed_ball (4) were dropped from the game's
+    rotation per user feedback (too little ball movement to be engaging
+    rounds); they still exist in sim/scenarios.py and are still directly
+    selectable/tested there, just never chosen at random for a round."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    narrator = Narrator(use_llm=False)
+    seen_keys = set()
+    for seed in range(50):
+        result = play_round(rng=random.Random(seed), narrator=narrator)
+        seen_keys.add(result.scenario_key)
+    assert seen_keys == set(PLAYABLE_SCENARIO_KEYS)
+    assert "2" not in seen_keys
+    assert "4" not in seen_keys
 
 
 def test_ground_truth_label_is_backpack_when_ball_hidden_in_container():
