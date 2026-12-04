@@ -58,7 +58,6 @@ from game.renderer import (
     SIDEBAR_X,
     draw_claims_panel,
     draw_custody_timeline,
-    draw_footer_disclaimer,
     draw_question_prompt,
     draw_reveal_banner,
     draw_scoreboard,
@@ -366,7 +365,6 @@ def main() -> int:
         )
         draw_custody_timeline(screen, font, segments, session.scenario.duration_s)
         draw_scoreboard(screen, font, scoreboard.summary())
-        draw_footer_disclaimer(screen, font)
 
         # claims panel only once there's something to claim
         if session.state != PLAYING:

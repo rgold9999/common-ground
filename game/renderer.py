@@ -35,7 +35,7 @@ GAME_WINDOW_W = ROOM_W + SIDEBAR_W
 # and only outlines the room's own 1000x700 rect, so the extra strip
 # below the room on the left just reads as plain background, same as
 # the sidebar's own gaps between panels; nothing else needs to change.
-GAME_WINDOW_H = 800
+GAME_WINDOW_H = 760
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -52,7 +52,6 @@ CLAIMS_Y = TIMELINE_Y + TIMELINE_BAR_H + 40
 CLAIMS_H = 150
 SCOREBOARD_Y = CLAIMS_Y + CLAIMS_H + 10
 SCOREBOARD_H = 150
-FOOTER_Y = SCOREBOARD_Y + SCOREBOARD_H + 14
 
 # Short on purpose: both panels render these on a single, un-wrapped
 # line together with a guess value and a correct/total suffix, so a
@@ -67,23 +66,6 @@ GUESSER_LABELS = {
     "hybrid": "hybrid",
 }
 SCOREBOARD_LABELS = GUESSER_LABELS
-
-
-def _wrap_text(font: pygame.font.Font, text: str, max_w: int) -> list[str]:
-    words = text.split(" ")
-    lines: list[str] = []
-    current = ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if font.size(candidate)[0] <= max_w:
-            current = candidate
-        else:
-            if current:
-                lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    return lines
 
 
 def draw_claims_panel(
@@ -127,24 +109,23 @@ def _draw_custody_segment(
 ) -> None:
     """Solid fill when the camera actually saw this holder. When it's
     just the belief model's leaning guess during an occlusion gap
-    (confirmed=False, a real player color), draw it as a pinstripe
-    instead -- alternating bars of that color and the "unknown" gray --
-    so an assumption reads visibly differently from a witnessed fact,
-    without needing a separate legend lookup."""
+    (confirmed=False, a real player color), draw a diagonal hazard-stripe
+    pattern in that color over the "unknown" gray instead of a solid
+    fill -- a clearly distinct *pattern*, not just a dimmer color, so an
+    assumption reads as visibly different from a witnessed fact even at
+    a glance across the room."""
     if ex <= sx:
         return
     if confirmed or color == UNKNOWN_SEGMENT_COLOR:
         pygame.draw.rect(screen, color, (sx, y0, ex - sx, bar_h))
         return
-    stripe_w = 4
-    x = sx
-    i = 0
-    while x < ex:
-        w = min(stripe_w, ex - x)
-        c = color if i % 2 == 0 else UNKNOWN_SEGMENT_COLOR
-        pygame.draw.rect(screen, c, (x, y0, w, bar_h))
-        x += stripe_w
-        i += 1
+    pygame.draw.rect(screen, UNKNOWN_SEGMENT_COLOR, (sx, y0, ex - sx, bar_h))
+    prev_clip = screen.get_clip()
+    screen.set_clip(pygame.Rect(sx, y0, ex - sx, bar_h))
+    spacing = 7
+    for x in range(sx - bar_h, ex + bar_h, spacing):
+        pygame.draw.line(screen, color, (x, y0 + bar_h), (x + bar_h, y0), width=3)
+    screen.set_clip(prev_clip)
 
 
 def draw_custody_timeline(
@@ -254,11 +235,3 @@ def draw_scoreboard(screen: pygame.Surface, font: pygame.font.Font, summary: lis
         screen.blit(font.render(f"{row['correct']}/{row['total']}", True, TEXT_COLOR), (col_score_x, y))
         screen.blit(font.render(f"{row['accuracy']:.0%}", True, TEXT_COLOR), (col_acc_x, y))
         y += 24
-
-
-def draw_footer_disclaimer(screen: pygame.Surface, font: pygame.font.Font) -> None:
-    for i, line_text in enumerate(
-        _wrap_text(font, "Demo only: ~10-20 rounds is not a statistically meaningful benchmark.", PANEL_W)
-    ):
-        line = font.render(line_text, True, (170, 170, 170))
-        screen.blit(line, (SIDEBAR_X, FOOTER_Y + i * 18))

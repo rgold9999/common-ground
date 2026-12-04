@@ -175,6 +175,14 @@ A real-world framing question ("isn't this like a security camera's on-device an
 
 106 tests passing (7 new this pass: 5 timeline, 1 audio-tier, replacing/updating 2 audio tests for the new file layout).
 
+## Ninth playtest pass: a visible hatch pattern, a leaner footer-free window
+
+The striped chain-of-custody segments from the previous pass were too subtle to actually read as a *pattern* rather than just a slightly different shade -- the user correctly flagged this. `_draw_custody_segment` in `game/renderer.py` now draws a genuine diagonal hazard-stripe pattern (45-degree lines in the holder's color over the gray base, clipped exactly to the segment with `Surface.set_clip()`) instead of thin vertical pinstripes, which reads unambiguously as "this is a pattern, not a solid fill" even at a glance.
+
+Also removed the "Demo only: ~10-20 rounds..." footer disclaimer entirely (`draw_footer_disclaimer`, `FOOTER_Y`, and the now-unused `_wrap_text` helper it was the last caller of) -- the user will say this live in the presentation itself rather than have it permanently on screen. `GAME_WINDOW_H` shrank from 800 to 760 to match, since that footer space is no longer needed.
+
+The "claims vs. evidence" panel's value was questioned (it shows this round's specific per-guesser answers; the scoreboard only shows running totals) -- no change made pending the user's call on whether to keep, remove, or fold it into the reveal banner instead.
+
 ## Background music during active play
 
 The user asked for background music while the ball/players are moving. Added a procedurally synthesized ambient loop (`assets/audio/generate_background_loop.py`, output committed as `assets/audio/background_loop.wav`) -- a soft A-minor pad plus a subtle tracking "tick" every 0.5s, 8 seconds long and seamless (every frequency and event timing is an exact multiple of 1/8s, so there's no phase jump or click where it repeats). Fully generated in code, not sourced from anywhere, so there's no licensing question.
