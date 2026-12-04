@@ -25,7 +25,7 @@ import sys
 
 import pygame
 
-from sim.config import FPS, ROOM_H, ROOM_W
+from sim.config import FPS, ROOM_W
 from sim.entities import BallState
 from sim.renderer import (
     draw_ball,

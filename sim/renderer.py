@@ -206,25 +206,29 @@ def draw_belief_panel(
     x0: int | None = None,
     y0: int = 10,
 ) -> None:
-    """The belief model's probability bars. These numbers are computed
-    entirely in code (belief/model.py); nothing here is an LLM guess.
-    Defaults to the dev viewer's top-right-of-the-room position; the game
-    UI passes an explicit sidebar position instead.
+    """The belief model's probability bars -- a plain Bayesian tracker
+    computed entirely in code (belief/model.py) from camera detections
+    alone. It has no access to the LLM and no access to ground truth;
+    nothing here is an LLM guess. Defaults to the dev viewer's
+    top-right-of-the-room position; the game UI passes an explicit
+    sidebar position instead.
     """
-    panel_w, panel_h = 280, 150
+    panel_w, panel_h = 280, 166
     if x0 is None:
         x0 = ROOM_W - panel_w - 10
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
 
-    title = font.render(f"belief: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
-    screen.blit(title, (x0 + 8, y0 + 6))
+    subtitle = font.render("belief model (not the LLM)", True, (170, 200, 255))
+    screen.blit(subtitle, (x0 + 8, y0 + 6))
+    title = font.render(f"guess: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
+    screen.blit(title, (x0 + 8, y0 + 24))
 
     bar_x = x0 + 8
     bar_w = panel_w - 100
     bar_h = 16
-    y = y0 + 30
+    y = y0 + 48
     short_label = {"P1": "P1", "P2": "P2", "P3": "P3", "UNKNOWN": "UNK"}
     for state in ["P1", "P2", "P3", "UNKNOWN"]:
         p = distribution.get(state, 0.0)

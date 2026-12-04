@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pygame
 
-from sim.config import PLAYER_COLORS, ROOM_H, ROOM_W
+from sim.config import PLAYER_COLORS, ROOM_W
 
 from game.round import BACKPACK
 from game.timeline import CustodySegment
@@ -29,7 +29,13 @@ TEXT_COLOR = (225, 225, 225)
 SIDEBAR_W = 320
 SIDEBAR_X = ROOM_W + 10
 GAME_WINDOW_W = ROOM_W + SIDEBAR_W
-GAME_WINDOW_H = ROOM_H
+# The sidebar's stacked panels now add up to taller than the room itself
+# (ROOM_H=700) -- the window has to be taller than the room to fit them,
+# not equal to it. sim/renderer.py's draw_room() fills the whole surface
+# and only outlines the room's own 1000x700 rect, so the extra strip
+# below the room on the left just reads as plain background, same as
+# the sidebar's own gaps between panels; nothing else needs to change.
+GAME_WINDOW_H = 800
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -37,7 +43,7 @@ PANEL_W = SIDEBAR_W - 20
 LEGEND_Y = 10
 LEGEND_H = 154
 BELIEF_Y = LEGEND_Y + LEGEND_H + 10
-BELIEF_H = 150
+BELIEF_H = 166
 TIMELINE_Y = BELIEF_Y + BELIEF_H + 28
 TIMELINE_BAR_H = 22
 CLAIMS_Y = TIMELINE_Y + TIMELINE_BAR_H + 20
@@ -94,8 +100,10 @@ def draw_claims_panel(
 
     title = font.render("claims vs. evidence", True, TEXT_COLOR)
     screen.blit(title, (x0 + 8, y0 + 6))
+    subtitle = font.render("who each guesser said has it:", True, (170, 170, 180))
+    screen.blit(subtitle, (x0 + 8, y0 + 24))
 
-    y = y0 + 30
+    y = y0 + 46
     for guesser in ["audience", "belief_alone", "llm_alone", "hybrid"]:
         label = GUESSER_LABELS[guesser]
         guess = guess_text.get(guesser, "?")
