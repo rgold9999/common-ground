@@ -71,8 +71,18 @@ def test_template_who_explains_a_sustained_holder_not_just_the_number():
 def test_template_who_flags_just_confirmed_sightings_differently():
     q = _query(t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2")
     text = template.answer("who", q, [])
-    assert "Directly confirmed just now" in text
+    assert "in view right now" in text
     assert "s ago" not in text
+
+
+def test_template_who_cites_raw_detector_confidence_when_confirmed_now():
+    # last_seen_conf (raw sensor reading) is a different number from
+    # top_prob (the computed posterior) and isn't shown anywhere else in
+    # the UI -- this is the genuinely new information the narration adds
+    # over the belief panel's own bars, not just a restated probability.
+    q = _query(t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2", last_seen_conf=0.95)
+    text = template.answer("who", q, [])
+    assert "detector confidence 95%" in text
 
 
 def test_template_who_explains_a_handoff_when_belief_disagrees_with_last_sighting():

@@ -40,7 +40,13 @@ def _who(q: BeliefQuery) -> str:
         return base
     if q.last_seen_holder == q.top_holder:
         if gap <= RECENT_SIGHTING_S:
-            return f"{base} Directly confirmed just now."
+            # "confirmed just now" alone just repeats what a high top_prob
+            # already implies -- cite the raw detector reading instead,
+            # which is a different number than top_prob (sensor confidence,
+            # not the computed posterior) and isn't shown anywhere else.
+            if q.last_seen_conf is not None:
+                return f"{base} The camera has {q.last_seen_holder} in view right now, detector confidence {q.last_seen_conf:.0%}."
+            return f"{base} The camera has {q.last_seen_holder} in view right now."
         return f"{base} Last directly seen with {q.last_seen_holder} {gap:.1f}s ago; nothing since suggests a handoff."
     if q.last_seen_holder:
         return (

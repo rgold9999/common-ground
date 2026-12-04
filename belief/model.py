@@ -40,6 +40,11 @@ class BeliefQuery:
     last_seen_holder: str | None
     last_seen_pos: tuple[float, float] | None
     evidence: list[dict] = field(default_factory=list)
+    # The raw detector's own confidence on that last direct sighting --
+    # distinct from top_prob (the belief model's computed posterior).
+    # Carried through so the narrator can cite what the camera actually
+    # measured, not just what the math concluded from it.
+    last_seen_conf: float | None = None
 
 
 class BeliefModel:
@@ -50,6 +55,7 @@ class BeliefModel:
         self.last_seen_t: float | None = None
         self.last_seen_holder: str | None = None
         self.last_seen_pos: tuple[float, float] | None = None
+        self.last_seen_conf: float | None = None
         self.known_player_pos: dict[str, tuple[float, float]] = {}
         self._evidence: list[dict] = []
 
@@ -117,6 +123,7 @@ class BeliefModel:
             holder = event.get("holder")
             self.last_seen_t = event["t"]
             self.last_seen_pos = pos
+            self.last_seen_conf = event.get("conf")
             if holder:
                 self.last_seen_holder = holder
                 self.dist = self._collapsed(holder, self.config.collapse_confidence)
@@ -145,4 +152,5 @@ class BeliefModel:
             last_seen_holder=self.last_seen_holder,
             last_seen_pos=self.last_seen_pos,
             evidence=list(self._evidence),
+            last_seen_conf=self.last_seen_conf,
         )

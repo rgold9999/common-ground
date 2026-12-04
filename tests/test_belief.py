@@ -98,6 +98,19 @@ def test_query_includes_recent_evidence_and_last_seen_fields():
     assert any(e["type"] == "ball_seen" for e in q.evidence)
 
 
+def test_query_carries_the_raw_detector_confidence_of_the_last_sighting():
+    # last_seen_conf is the raw sensor reading, distinct from top_prob
+    # (the computed posterior) -- the narrator uses it to cite what the
+    # camera actually measured, not just what the math concluded.
+    model = BeliefModel()
+    model.observe(_ball_seen(0.0, "P1", (100.0, 100.0), conf=0.73))
+    assert model.query().last_seen_conf == 0.73
+
+
+def test_last_seen_conf_defaults_to_none_with_no_evidence():
+    assert BeliefModel().query().last_seen_conf is None
+
+
 def test_starts_uniform_with_no_evidence():
     model = BeliefModel()
     q = model.query()
