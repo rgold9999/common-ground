@@ -4,7 +4,7 @@ the audience, the belief model alone, the LLM alone, and the hybrid
 
 Controls:
   during playback   space=pause  return=ask now  f=cycle playback speed
-                     1-6=jump to that scenario now  esc=quit
+                     1-4=jump to that scenario now  esc=quit
   at the question    1/2/3=guess that player, u=guess unknown
   at the reveal      space=next round (same scenario-selection keys work
                       here too, to pick what the next round plays)
@@ -182,6 +182,19 @@ class GameSession:
         self.state = REVEAL
 
 
+def should_show_ball(state: str, ball_detected: bool) -> bool:
+    """While playing, fog of war: only show the ball when the camera
+    currently detects it. Once a question is posed (QUESTION/THINKING),
+    hide it unconditionally -- even if it happened to be detected the
+    instant play paused -- otherwise most rounds of an "all visible"
+    scenario like simple_passes would land on a trivially visible ball
+    and never actually require a guess. REVEAL is the one moment ground
+    truth is shown on purpose."""
+    if state == REVEAL:
+        return True
+    return state == PLAYING and ball_detected
+
+
 def _claims_display(session: GameSession) -> tuple[dict, dict]:
     guess_text: dict[str, str] = {"audience": session.audience_guess or "?"}
     correctness: dict[str, bool | None] = {}
@@ -257,15 +270,16 @@ def main() -> int:
         draw_containers(screen, font)
         draw_camera_cone(screen)
         draw_players(screen, snap, font)
-        # Fog of war: the ball only ever renders when the camera currently
-        # detects it. This is a guessing game -- drawing it at its true
-        # position regardless (as the sim's ground-truth dev viewer
-        # deliberately does) would let anyone just look at the screen
-        # instead of actually tracking it through occlusion/concealment.
-        if session.ball_detected:
+        if should_show_ball(session.state, session.ball_detected):
             draw_ball(screen, snap)
+        # The ball's ring would otherwise leak its position even once the
+        # ball itself is hidden (a ring with nothing inside it still marks
+        # the spot), so it follows the same rule -- except at REVEAL, where
+        # a "detected" ring no longer means anything (we're showing ground
+        # truth, not perception), so it's left off entirely there too.
+        ball_ring_detected = session.ball_detected and session.state == PLAYING
         draw_detection_rings(
-            screen, snap, session.player_detected, session.ball_detected, hide_undetected_ball=True
+            screen, snap, session.player_detected, ball_ring_detected, hide_undetected_ball=True
         )
 
         # sidebar: always-visible panels first
@@ -294,7 +308,7 @@ def main() -> int:
         if session.state == PLAYING:
             hint = font.render(
                 f"[{session.scenario.key}] {session.scenario.name}  speed={SPEED_LEVELS[speed_idx]:.0f}x"
-                f"{'  [PAUSED]' if paused else ''}   return=ask now   1-6=jump to scenario",
+                f"{'  [PAUSED]' if paused else ''}   return=ask now   1-4=jump to scenario",
                 True,
                 (200, 200, 200),
             )

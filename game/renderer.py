@@ -188,7 +188,7 @@ def draw_reveal_banner(
         truth_text = f"Ground truth: {ground_truth_holder} had the ball."
     text = font.render(truth_text, True, TEXT_COLOR)
     screen.blit(text, (x0 + panel_w // 2 - text.get_width() // 2, y0 + 50))
-    hint = font.render("[space] next round   [1-6] jump to a scenario", True, (190, 190, 190))
+    hint = font.render("[space] next round   [1-4] jump to a scenario", True, (190, 190, 190))
     screen.blit(hint, (x0 + panel_w // 2 - hint.get_width() // 2, y0 + 74))
 
 
