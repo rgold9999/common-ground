@@ -73,7 +73,7 @@ from game.round import (
     pick_target_pause_t,
 )
 from game.scoreboard import Scoreboard
-from game.timeline import build_custody_segments
+from game.timeline import build_custody_segments_with_assumptions
 
 GUESS_KEYS = {
     pygame.K_1: "P1",
@@ -95,7 +95,23 @@ SPEED_LEVELS = [1.0, 2.0, 4.0, 8.0, 16.0]
 
 PLAYING, QUESTION, THINKING, REVEAL = "playing", "question", "thinking", "reveal"
 
-BACKGROUND_MUSIC_PATH = Path(__file__).resolve().parent.parent / "assets" / "audio" / "background_loop.wav"
+_AUDIO_DIR = Path(__file__).resolve().parent.parent / "assets" / "audio"
+BACKGROUND_MUSIC_PATHS = {
+    "calm": _AUDIO_DIR / "background_loop_calm.wav",
+    "medium": _AUDIO_DIR / "background_loop_medium.wav",
+    "fast": _AUDIO_DIR / "background_loop_fast.wav",
+}
+
+
+def music_tier_for_speed(speed_idx: int) -> str:
+    """Faster playback speed = faster-paced music -- the tempo tracks the
+    same 'f' key that speeds up the ball, so the music speeding up reads
+    as a direct response to the action rather than an unrelated loop."""
+    if speed_idx <= 1:  # 1x, 2x
+        return "calm"
+    if speed_idx == 2:  # 4x
+        return "medium"
+    return "fast"  # 8x, 16x
 
 
 def init_background_music() -> bool:
@@ -106,7 +122,7 @@ def init_background_music() -> bool:
     so the game is fully playable without sound either way."""
     try:
         pygame.mixer.init()
-        pygame.mixer.music.load(str(BACKGROUND_MUSIC_PATH))
+        pygame.mixer.music.load(str(BACKGROUND_MUSIC_PATHS["calm"]))
         pygame.mixer.music.set_volume(0.35)
         return True
     except pygame.error:
@@ -131,6 +147,7 @@ class GameSession:
         self._perception_interval = perception_config.tick_interval_s
         self.belief = BeliefModel()
         self.event_log: list[dict] = []
+        self.belief_history: list[tuple[float, str, float]] = []
         self._perception_acc = 0.0
 
         self.t = 0.0
@@ -172,6 +189,9 @@ class GameSession:
                     self.ball_detected = False
         else:
             self.belief.step(self.t)
+
+        query = self.belief.query()
+        self.belief_history.append((self.t, query.top_holder, query.top_prob))
 
         should_pause = self.pending_question or self.t >= self.target_pause_t
         ball_now = self.scenario.ball_at(self.t)
@@ -250,6 +270,7 @@ def main() -> int:
     audio_ready = init_background_music()
     music_started = False
     music_paused = True
+    current_music_tier = "calm"
 
     running = True
     paused = False
@@ -286,11 +307,18 @@ def main() -> int:
 
         # Background music only plays while the ball/players are actually
         # moving: silent during the question/thinking/reveal states and
-        # while the presenter has paused playback by hand.
+        # while the presenter has paused playback by hand. Its tempo
+        # tracks the current playback speed (same 'f' key), so speeding
+        # up the ball speeds up the music too.
         if audio_ready:
             should_play_music = session.state == PLAYING and not paused
-            if should_play_music and (not music_started or music_paused):
-                if not music_started:
+            desired_tier = music_tier_for_speed(speed_idx)
+            tier_changed = desired_tier != current_music_tier
+            if should_play_music and (not music_started or music_paused or tier_changed):
+                if tier_changed or not music_started:
+                    pygame.mixer.music.load(str(BACKGROUND_MUSIC_PATHS[desired_tier]))
+                    pygame.mixer.music.set_volume(0.35)
+                    current_music_tier = desired_tier
                     pygame.mixer.music.play(loops=-1)
                     music_started = True
                 else:
@@ -333,7 +361,9 @@ def main() -> int:
             x0=SIDEBAR_X,
             y0=BELIEF_Y,
         )
-        segments = build_custody_segments(session.event_log, session.t)
+        segments = build_custody_segments_with_assumptions(
+            session.event_log, session.belief_history, session.t
+        )
         draw_custody_timeline(screen, font, segments, session.scenario.duration_s)
         draw_scoreboard(screen, font, scoreboard.summary())
         draw_footer_disclaimer(screen, font)

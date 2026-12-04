@@ -46,27 +46,27 @@ BELIEF_Y = LEGEND_Y + LEGEND_H + 10
 BELIEF_H = 166
 TIMELINE_Y = BELIEF_Y + BELIEF_H + 28
 TIMELINE_BAR_H = 22
-CLAIMS_Y = TIMELINE_Y + TIMELINE_BAR_H + 20
+# + 20 for the caption line under the bar (solid/striped/gray legend),
+# + 20 more before the next panel starts
+CLAIMS_Y = TIMELINE_Y + TIMELINE_BAR_H + 40
 CLAIMS_H = 150
 SCOREBOARD_Y = CLAIMS_Y + CLAIMS_H + 10
 SCOREBOARD_H = 150
 FOOTER_Y = SCOREBOARD_Y + SCOREBOARD_H + 14
 
+# Short on purpose: both panels render these on a single, un-wrapped
+# line together with a guess value and a correct/total suffix, so a
+# longer label ("belief model alone", "hybrid (belief + LLM)") was
+# overflowing the sidebar's width. "Robot" names what belief_alone
+# actually is: a camera feed plus Bayesian math, nothing else -- the
+# same thing an on-device analytics box on a security camera would be.
 GUESSER_LABELS = {
     "audience": "audience",
-    "belief_alone": "belief model alone",
-    "llm_alone": "LLM alone (no belief state)",
-    "hybrid": "hybrid (belief + LLM)",
-}
-
-# Shorter labels for the scoreboard panel, which also has to fit a
-# correct/total (pct%) suffix on the same line.
-SCOREBOARD_LABELS = {
-    "audience": "audience",
-    "belief_alone": "belief alone",
+    "belief_alone": "robot only",
     "llm_alone": "LLM alone",
     "hybrid": "hybrid",
 }
+SCOREBOARD_LABELS = GUESSER_LABELS
 
 
 def _wrap_text(font: pygame.font.Font, text: str, max_w: int) -> list[str]:
@@ -114,11 +114,37 @@ def draw_claims_panel(
             else (CORRECT_COLOR if is_correct else INCORRECT_COLOR)
         )
         mark = "" if is_correct is None else (" v" if is_correct else " x")
-        for line_text in _wrap_text(font, f"{label}: {guess}{mark}", panel_w - 16):
-            line = font.render(line_text, True, color)
-            screen.blit(line, (x0 + 8, y))
-            y += 18
-        y += 4
+        # One un-wrapped line per guesser, always -- a wrapped "label: value"
+        # reads as two unrelated lines once it breaks mid-phrase, which is
+        # what made an earlier version of this panel confusing to read.
+        line = font.render(f"{label}: {guess}{mark}", True, color)
+        screen.blit(line, (x0 + 8, y))
+        y += 24
+
+
+def _draw_custody_segment(
+    screen: pygame.Surface, sx: int, ex: int, y0: int, bar_h: int, color: tuple, confirmed: bool
+) -> None:
+    """Solid fill when the camera actually saw this holder. When it's
+    just the belief model's leaning guess during an occlusion gap
+    (confirmed=False, a real player color), draw it as a pinstripe
+    instead -- alternating bars of that color and the "unknown" gray --
+    so an assumption reads visibly differently from a witnessed fact,
+    without needing a separate legend lookup."""
+    if ex <= sx:
+        return
+    if confirmed or color == UNKNOWN_SEGMENT_COLOR:
+        pygame.draw.rect(screen, color, (sx, y0, ex - sx, bar_h))
+        return
+    stripe_w = 4
+    x = sx
+    i = 0
+    while x < ex:
+        w = min(stripe_w, ex - x)
+        c = color if i % 2 == 0 else UNKNOWN_SEGMENT_COLOR
+        pygame.draw.rect(screen, c, (x, y0, w, bar_h))
+        x += stripe_w
+        i += 1
 
 
 def draw_custody_timeline(
@@ -142,9 +168,11 @@ def draw_custody_timeline(
             )
             sx = x0 + int(bar_w * (seg.start / total_duration))
             ex = x0 + int(bar_w * (seg.end / total_duration))
-            if ex > sx:
-                pygame.draw.rect(screen, color, (sx, y0, ex - sx, bar_h))
+            _draw_custody_segment(screen, sx, ex, y0, bar_h, color, seg.confirmed)
     pygame.draw.rect(screen, (10, 10, 14), (x0, y0, bar_w, bar_h), width=1)
+
+    caption = font.render("seen / assumed (striped) / unknown", True, (170, 170, 180))
+    screen.blit(caption, (x0, y0 + bar_h + 4))
 
 
 def draw_question_prompt(screen: pygame.Surface, font: pygame.font.Font) -> None:
@@ -210,14 +238,22 @@ def draw_scoreboard(screen: pygame.Surface, font: pygame.font.Font, summary: lis
     title = font.render("scoreboard", True, TEXT_COLOR)
     screen.blit(title, (x0 + 8, y0 + 6))
 
-    y = y0 + 28
+    col_guesser_x = x0 + 8
+    col_score_x = x0 + 150
+    col_acc_x = x0 + 230
+    header_y = y0 + 30
+    for text_, cx in (("GUESSER", col_guesser_x), ("SCORE", col_score_x), ("ACC", col_acc_x)):
+        screen.blit(font.render(text_, True, (150, 150, 160)), (cx, header_y))
+    rule_y = header_y + 20
+    pygame.draw.line(screen, (90, 90, 100), (x0 + 8, rule_y), (x0 + panel_w - 8, rule_y), width=1)
+
+    y = rule_y + 8
     for row in summary:
         label = SCOREBOARD_LABELS.get(row["guesser"], row["guesser"])
-        line = font.render(
-            f"{label}: {row['correct']}/{row['total']} ({row['accuracy']:.0%})", True, TEXT_COLOR
-        )
-        screen.blit(line, (x0 + 8, y))
-        y += 22
+        screen.blit(font.render(label, True, TEXT_COLOR), (col_guesser_x, y))
+        screen.blit(font.render(f"{row['correct']}/{row['total']}", True, TEXT_COLOR), (col_score_x, y))
+        screen.blit(font.render(f"{row['accuracy']:.0%}", True, TEXT_COLOR), (col_acc_x, y))
+        y += 24
 
 
 def draw_footer_disclaimer(screen: pygame.Surface, font: pygame.font.Font) -> None:

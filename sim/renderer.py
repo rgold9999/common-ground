@@ -220,7 +220,7 @@ def draw_belief_panel(
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
 
-    subtitle = font.render("belief model (not the LLM)", True, (170, 200, 255))
+    subtitle = font.render("robot's belief (not the LLM)", True, (170, 200, 255))
     screen.blit(subtitle, (x0 + 8, y0 + 6))
     title = font.render(f"guess: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
     screen.blit(title, (x0 + 8, y0 + 24))
