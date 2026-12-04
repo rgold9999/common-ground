@@ -35,7 +35,7 @@ GAME_WINDOW_W = ROOM_W + SIDEBAR_W
 # and only outlines the room's own 1000x700 rect, so the extra strip
 # below the room on the left just reads as plain background, same as
 # the sidebar's own gaps between panels; nothing else needs to change.
-GAME_WINDOW_H = 798  # shrank 42px (one claims-panel row) when llm_alone was dropped
+GAME_WINDOW_H = 850  # grew 52px (the belief panel's 3 new agent-summary lines) for the IoC pass
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -43,7 +43,7 @@ PANEL_W = SIDEBAR_W - 20
 LEGEND_Y = 10
 LEGEND_H = 154
 BELIEF_Y = LEGEND_Y + LEGEND_H + 10
-BELIEF_H = 166
+BELIEF_H = 218  # grew from 166: 3 per-agent lines + a divider + the certified line, above the bars
 TIMELINE_Y = BELIEF_Y + BELIEF_H + 28
 TIMELINE_BAR_H = 22
 # + 20 for the caption line under the bar (solid/striped/gray legend),
@@ -70,6 +70,15 @@ SCOREBOARD_H = 150
 # why it existed at all if embodied AI also has an LLM, and answering
 # that required more explanation than the row was worth -- see
 # STATUS.md.
+#
+# Both rows are now fed by 3 independent camera agents reconciled via
+# CONCORD (belief/concord.py, an "Internet of Cognition"-style
+# reconciliation of each agent's own belief into one certified shared
+# belief) instead of a single camera's math -- the labels/scoring
+# contract didn't need to change, only what computes the number behind
+# them. See game/run_game.py's GameSession and sim/renderer.py's
+# draw_belief_panel(agent_summaries=...) for where the 3 agents
+# actually show up on screen.
 GUESSER_LABELS = {
     "audience": "audience",
     "belief_alone": "analytics",

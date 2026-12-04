@@ -47,3 +47,23 @@ OCCLUDERS = [
 CONTAINERS = [
     {"name": "backpack", "pos": (200, 550), "size": 26},
 ]
+
+# Multi-agent (IoC) setup: 3 independent camera agents, each its own
+# VirtualCamera/DetectionStream/BeliefModel, watching the SAME room,
+# pillar and backpack from a different vantage point -- so each has a
+# genuinely different blind spot cast by the SAME occluder, not a
+# different room. Positions were chosen by grid-sampling
+# perception.geometry.line_of_sight_clear for several corner candidates
+# and picking three whose shadows are each a compact, clearly distinct
+# region (not one camera accidentally shadowing half the room): cam1
+# south of the pillar, cam2 a diagonal band from the upper-left corner,
+# cam3 to the pillar's lower-right. Range is generous -- bigger than the
+# room's own diagonal (~1220px) -- so coverage gaps come from field of
+# view and occlusion only, never an arbitrary range cutoff.
+MULTI_CAMERA_FOV_DEG = 150.0
+MULTI_CAMERA_RANGE = 1300.0
+MULTI_CAMERAS = [
+    {"name": "cam1", "pos": (500.0, 10.0), "facing_deg": 90.0},
+    {"name": "cam2", "pos": (980.0, 680.0), "facing_deg": 215.0},
+    {"name": "cam3", "pos": (20.0, 150.0), "facing_deg": 23.0},
+]

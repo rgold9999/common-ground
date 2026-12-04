@@ -28,16 +28,16 @@ from pathlib import Path
 
 import pygame
 
-from sim.config import FPS, ROOM_W
-from sim.entities import BallState
+from sim.config import FPS, MULTI_CAMERA_FOV_DEG, MULTI_CAMERA_RANGE, MULTI_CAMERAS, ROOM_W
+from sim.entities import BallState, Camera
 from sim.renderer import (
     draw_ball,
     draw_belief_panel,
-    draw_camera_cone,
     draw_containers,
     draw_detection_rings,
     draw_floor_grid,
     draw_legend,
+    draw_multi_camera_cones,
     draw_occluders,
     draw_players,
     draw_room,
@@ -47,6 +47,7 @@ from sim.scenarios import SCENARIOS
 from perception.config import PerceptionConfig
 from perception.stream import DetectionStream
 
+from belief.concord import fuse_beliefs
 from belief.model import UNKNOWN, BeliefModel
 
 from narrator.narrator import Narrator
@@ -96,6 +97,75 @@ SPEED_LEVELS = [1.0, 2.0, 4.0, 8.0, 16.0]
 
 PLAYING, QUESTION, THINKING, REVEAL = "playing", "question", "thinking", "reveal"
 
+# Pale/washed-out so each agent's cone reads as distinct from the other
+# two AND from PLAYER_COLORS (P1 red, P2 blue, P3 green) -- a cone in a
+# player's own identity color would misread as "that player's camera".
+AGENT_CAMERA_COLORS = [
+    (255, 255, 255),  # cam1
+    (170, 170, 255),  # cam2
+    (255, 200, 140),  # cam3
+]
+
+
+def _build_agent_cameras() -> list[Camera]:
+    return [
+        Camera(pos=cam["pos"], facing_deg=cam["facing_deg"], fov_deg=MULTI_CAMERA_FOV_DEG, range=MULTI_CAMERA_RANGE)
+        for cam in MULTI_CAMERAS
+    ]
+
+
+def merge_consensus_tick(
+    t: float,
+    per_cam_events: list[list[dict]],
+    player_ids: list[str],
+    prev_ball_seen: bool,
+    prev_player_seen: dict[str, bool],
+    prev_last_holder: str | None,
+) -> tuple[list[dict], bool, dict[str, bool], str | None]:
+    """Collapse one tick's events from N independent camera agents into
+    one consensus observational record -- "seen" if ANY agent currently
+    reports it -- for the custody timeline and the fog-of-war rendering,
+    which show one combined view of what was witnessed. This is NOT fed
+    to any individual agent's belief model: each only ever observes its
+    own camera's raw stream (that independence is the whole point of
+    having several agents for belief/concord.py to reconcile). Pure
+    function of its inputs, no hidden state, so it's testable on its own
+    without a running GameSession.
+
+    Returns (consensus_events, ball_seen_now, player_seen_now,
+    last_holder) -- the last three are this tick's updated state, to
+    feed back in as prev_* on the next call.
+    """
+    consensus: list[dict] = []
+    last_holder = prev_last_holder
+
+    ball_events = [e for cam in per_cam_events for e in cam if e["type"] == "ball_seen"]
+    ball_seen_now = bool(ball_events)
+    if ball_events:
+        chosen = ball_events[0]
+        consensus.append({**chosen, "source": "consensus"})
+        if chosen.get("holder"):
+            last_holder = chosen["holder"]
+    elif prev_ball_seen:
+        consensus.append(
+            {"t": round(t, 3), "source": "consensus", "type": "ball_lost", "last_holder": last_holder}
+        )
+
+    player_seen_now: dict[str, bool] = {}
+    for pid in player_ids:
+        seen = [
+            e for cam in per_cam_events for e in cam if e["type"] == "person_pos" and e["id"] == pid
+        ]
+        player_seen_now[pid] = bool(seen)
+        if seen:
+            consensus.append({**seen[0], "source": "consensus"})
+        elif prev_player_seen.get(pid, False):
+            consensus.append(
+                {"t": round(t, 3), "source": "consensus", "type": "person_left_view", "id": pid}
+            )
+
+    return consensus, ball_seen_now, player_seen_now, last_holder
+
 _AUDIO_DIR = Path(__file__).resolve().parent.parent / "assets" / "audio"
 BACKGROUND_MUSIC_PATHS = {
     "calm": _AUDIO_DIR / "background_loop_calm.wav",
@@ -144,18 +214,35 @@ class GameSession:
         self.target_pause_t = pick_target_pause_t(self.scenario, self.config, self.rng)
 
         perception_config = PerceptionConfig()
-        self.det_stream = DetectionStream(seed=self.scenario.seed, config=perception_config)
+        self.cameras = _build_agent_cameras()
+        # Distinct seeds per agent -- otherwise identical noise draws
+        # (drop-outs, jitter, ID swaps) would line up tick for tick across
+        # all three, which isn't how independent real cameras behave and
+        # would make them agree more often than three genuinely separate
+        # sensors actually would.
+        self.det_streams = [
+            DetectionStream(
+                seed=self.scenario.seed * 10 + i,
+                config=perception_config,
+                camera=camera,
+                source_id=cam["name"],
+            )
+            for i, (camera, cam) in enumerate(zip(self.cameras, MULTI_CAMERAS))
+        ]
         self._perception_interval = perception_config.tick_interval_s
-        self.belief = BeliefModel()
-        self.event_log: list[dict] = []
+        self.beliefs = [BeliefModel() for _ in MULTI_CAMERAS]
+        self.event_logs: list[list[dict]] = [[] for _ in MULTI_CAMERAS]
+        self.event_log: list[dict] = []  # merged consensus log -- see merge_consensus_tick
         self.belief_history: list[tuple[float, str, float]] = []
         self._perception_acc = 0.0
+        self._consensus_last_holder: str | None = None
 
         self.t = 0.0
         self.player_detected = {pid: False for pid in self.scenario.player_paths}
         self.ball_detected = False
         self.audience_guess: str | None = None
         self.automated_guesses: dict | None = None
+        self.per_agent_queries: list | None = None
         self.actual_pause_t: float | None = None
         self.ground_truth_holder: str | None = None
         self.pending_question = False
@@ -177,22 +264,33 @@ class GameSession:
         if self._perception_acc >= self._perception_interval:
             self._perception_acc = 0.0
             snap = self.scenario.snapshot_at(self.t)
-            for event in self.det_stream.tick(self.t, snap):
-                self.event_log.append(event)
-                self.belief.observe(event)
-                if event["type"] == "person_pos":
-                    self.player_detected[event["id"]] = True
-                elif event["type"] == "person_left_view":
-                    self.player_detected[event["id"]] = False
-                elif event["type"] == "ball_seen":
-                    self.ball_detected = True
-                elif event["type"] == "ball_lost":
-                    self.ball_detected = False
-        else:
-            self.belief.step(self.t)
+            per_cam_events: list[list[dict]] = []
+            for i, stream in enumerate(self.det_streams):
+                events = stream.tick(self.t, snap)
+                per_cam_events.append(events)
+                for event in events:
+                    self.event_logs[i].append(event)
+                    self.beliefs[i].observe(event)
 
-        query = self.belief.query()
-        self.belief_history.append((self.t, query.top_holder, query.top_prob))
+            consensus, ball_seen_now, player_seen_now, self._consensus_last_holder = (
+                merge_consensus_tick(
+                    self.t,
+                    per_cam_events,
+                    list(self.scenario.player_paths),
+                    self.ball_detected,
+                    self.player_detected,
+                    self._consensus_last_holder,
+                )
+            )
+            self.event_log.extend(consensus)
+            self.ball_detected = ball_seen_now
+            self.player_detected = player_seen_now
+        else:
+            for belief in self.beliefs:
+                belief.step(self.t)
+
+        fused = fuse_beliefs([b.query() for b in self.beliefs])
+        self.belief_history.append((self.t, fused.top_holder, fused.top_prob))
 
         should_pause = self.pending_question or self.t >= self.target_pause_t
         ball_now = self.scenario.ball_at(self.t)
@@ -212,7 +310,9 @@ class GameSession:
         self.state = THINKING
 
     def resolve_guesses(self) -> None:
-        self.automated_guesses = guess_all(self.belief.query(), self.narrator)
+        self.per_agent_queries = [b.query() for b in self.beliefs]
+        fused_query = fuse_beliefs(self.per_agent_queries)
+        self.automated_guesses = guess_all(fused_query, self.narrator)
         all_guesses = {"audience": self.audience_guess, **{
             k: v["guess"] for k, v in self.automated_guesses.items()
         }}
@@ -333,7 +433,7 @@ def main() -> int:
         draw_floor_grid(screen)
         draw_occluders(screen, font)
         draw_containers(screen, font)
-        draw_camera_cone(screen)
+        draw_multi_camera_cones(screen, session.cameras, AGENT_CAMERA_COLORS)
         draw_players(screen, snap, font)
         if should_show_ball(session.state, session.ball_detected):
             draw_ball(screen, snap)
@@ -349,17 +449,22 @@ def main() -> int:
 
         # sidebar: always-visible panels first
         draw_legend(screen, font, SIDEBAR_X, LEGEND_Y)
-        belief_query = session.belief.query()
+        agent_queries = [b.query() for b in session.beliefs]
+        fused_query = fuse_beliefs(agent_queries)
+        agent_summaries = [
+            (cam["name"], q.top_holder, q.top_prob) for cam, q in zip(MULTI_CAMERAS, agent_queries)
+        ]
         draw_belief_panel(
             screen,
             font,
-            belief_query.distribution,
-            belief_query.top_holder,
-            belief_query.top_prob,
-            belief_query.entropy,
+            fused_query.distribution,
+            fused_query.top_holder,
+            fused_query.top_prob,
+            fused_query.entropy,
             x0=SIDEBAR_X,
             y0=BELIEF_Y,
             reveal=session.state in (THINKING, REVEAL),
+            agent_summaries=agent_summaries,
         )
         segments = build_custody_segments_with_assumptions(
             session.event_log, session.belief_history, session.t

@@ -29,7 +29,7 @@ from sim.config import (
     ROOM_H,
     ROOM_W,
 )
-from sim.entities import BallState, WorldSnapshot
+from sim.entities import BallState, Camera, WorldSnapshot
 
 from perception.geometry import occluder_shadow_polygon
 
@@ -73,21 +73,47 @@ def draw_containers(screen: pygame.Surface, font: pygame.font.Font) -> None:
         screen.blit(label, (x - label.get_width() // 2, y + size / 2 + 2))
 
 
-def draw_camera_cone(screen: pygame.Surface) -> None:
-    cx, cy = CAMERA_POS
-    half_fov = CAMERA_FOV_DEG / 2.0
+def draw_camera_cone(
+    screen: pygame.Surface,
+    camera: Camera | None = None,
+    color: tuple[int, int, int] = (255, 255, 255),
+) -> None:
+    """Draws one camera's FOV cone and a dot at its position. Defaults
+    to the single fixed sim.config camera (every pre-multi-agent call
+    site passes neither argument); the game passes one of
+    sim.config.MULTI_CAMERAS, in a distinct color per agent, via
+    draw_multi_camera_cones below."""
+    if camera is None:
+        cx, cy = CAMERA_POS
+        facing_deg, fov_deg, cam_range = CAMERA_FACING_DEG, CAMERA_FOV_DEG, CAMERA_RANGE
+    else:
+        cx, cy = camera.pos
+        facing_deg, fov_deg, cam_range = camera.facing_deg, camera.fov_deg, camera.range
+
+    half_fov = fov_deg / 2.0
     n_segments = 24
     points = [(cx, cy)]
     for i in range(n_segments + 1):
         frac = i / n_segments
-        angle_deg = (CAMERA_FACING_DEG - half_fov) + frac * CAMERA_FOV_DEG
+        angle_deg = (facing_deg - half_fov) + frac * fov_deg
         rad = math.radians(angle_deg)
-        points.append((cx + CAMERA_RANGE * math.cos(rad), cy + CAMERA_RANGE * math.sin(rad)))
+        points.append((cx + cam_range * math.cos(rad), cy + cam_range * math.sin(rad)))
 
     cone_surface = pygame.Surface((ROOM_W, ROOM_H), pygame.SRCALPHA)
-    pygame.draw.polygon(cone_surface, (255, 255, 255, 30), points)
+    pygame.draw.polygon(cone_surface, (*color, 30), points)
     screen.blit(cone_surface, (0, 0))
-    pygame.draw.circle(screen, (255, 255, 255), (int(cx), int(cy)), 6)
+    pygame.draw.circle(screen, color, (int(cx), int(cy)), 6)
+
+
+def draw_multi_camera_cones(
+    screen: pygame.Surface, cameras: list[Camera], colors: list[tuple[int, int, int]]
+) -> None:
+    """One draw_camera_cone call per independent agent, each in its own
+    color, so a live audience can see at a glance that there are several
+    distinct vantage points, not one -- the visual counterpart to
+    belief/concord.py reconciling their separate beliefs."""
+    for camera, color in zip(cameras, colors):
+        draw_camera_cone(screen, camera, color)
 
 
 def draw_camera_shadow(screen: pygame.Surface, font: pygame.font.Font) -> None:
@@ -228,6 +254,7 @@ def draw_belief_panel(
     x0: int | None = None,
     y0: int = 10,
     reveal: bool = True,
+    agent_summaries: list[tuple[str, str, float]] | None = None,
 ) -> None:
     """The belief model's probability bars -- a plain Bayesian tracker
     computed entirely in code (belief/model.py) from camera detections
@@ -245,8 +272,18 @@ def draw_belief_panel(
     audience's guess is locked in, so nobody can just read the answer
     off the live bars instead of actually guessing. Always True for the
     dev viewer, which has no audience guess to protect.
+
+    agent_summaries, when given, is one (name, guess, prob) triple per
+    independent camera agent (see belief/concord.py): each agent's own
+    raw guess is shown above the certified/fused distribution below, so
+    a live audience can actually see the agents agreeing or disagreeing
+    before CONCORD reconciles them into the one "certified" line and the
+    bars -- not just the final number. None (the dev viewer's
+    single-camera case) keeps the original single-"guess:"-line layout
+    unchanged.
     """
-    panel_w, panel_h = 280, 166
+    panel_w = 280
+    panel_h = 218 if agent_summaries else 166
     if x0 is None:
         x0 = ROOM_W - panel_w - 10
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
@@ -261,14 +298,42 @@ def draw_belief_panel(
         screen.blit(hidden, (x0 + 8, y0 + 30))
         return
 
-    title = font.render(f"guess: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
-    screen.blit(title, (x0 + 8, y0 + 24))
-
     bar_x = x0 + 8
     bar_w = panel_w - 100
     bar_h = 16
-    y = y0 + 48
+    # UNKNOWN is a real, regularly-hit value for top_holder (whenever
+    # nobody is confidently believed to have it) -- abbreviated here too,
+    # not just on the bars below, since "guess: UNKNOWN (0.60)  H=1.10"
+    # is wider than this panel and was silently overflowing before this
+    # was caught.
     short_label = {"P1": "P1", "P2": "P2", "P3": "P3", "UNKNOWN": "UNK"}
+
+    if agent_summaries:
+        y = y0 + 26
+        for name, guess, prob in agent_summaries:
+            line = font.render(
+                f"{name} → {short_label.get(guess, guess)} ({prob:.2f})", True, HUD_COLOR
+            )
+            screen.blit(line, (x0 + 8, y))
+            y += 18
+        pygame.draw.line(screen, (90, 90, 100), (x0 + 8, y + 2), (x0 + panel_w - 8, y + 2), width=1)
+        y += 10
+        certified = font.render(
+            f"cert: {short_label.get(top_holder, top_holder)} ({top_prob:.2f})  H={entropy:.2f}",
+            True,
+            HUD_COLOR,
+        )
+        screen.blit(certified, (x0 + 8, y))
+        y += 24
+    else:
+        title = font.render(
+            f"guess: {short_label.get(top_holder, top_holder)} ({top_prob:.2f})  H={entropy:.2f}",
+            True,
+            HUD_COLOR,
+        )
+        screen.blit(title, (x0 + 8, y0 + 24))
+        y = y0 + 48
+
     for state in ["P1", "P2", "P3", "UNKNOWN"]:
         p = distribution.get(state, 0.0)
         color = PLAYER_COLORS.get(state, (160, 160, 160))

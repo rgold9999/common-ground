@@ -38,6 +38,14 @@ def test_belief_panel_subtitle_and_title_fit():
     assert _fits("video analytics: cam+math", avail)
     assert _fits("guess: P1 (0.60)  H=1.10", avail)
     assert _fits("locked until you guess", avail)
+    # UNKNOWN is a real, regularly-hit top_holder value and is abbreviated
+    # to UNK in these lines specifically because the full word doesn't fit
+    # (a real pre-existing overflow this test now guards against)
+    assert _fits("guess: UNK (0.60)  H=1.10", avail)
+    # multi-agent layout (agent_summaries): one line per agent, plus the
+    # "certified" line below the divider
+    assert _fits("cam1 → UNK (0.33)", avail)
+    assert _fits("cert: UNK (0.60)  H=1.10", avail)
 
 
 def test_custody_caption_fits_the_bar_width():

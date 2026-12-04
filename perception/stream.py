@@ -42,12 +42,27 @@ def make_camera() -> Camera:
 
 
 class DetectionStream:
-    """Stateful generator of one tick's detection events."""
+    """Stateful generator of one tick's detection events.
 
-    def __init__(self, seed: int, config: PerceptionConfig | None = None):
+    camera/source_id default to the single fixed camera (make_camera(),
+    "cam0") that every pre-multi-agent scenario and test was built
+    against -- passing a different Camera (e.g. one of
+    sim.config.MULTI_CAMERAS) gives an independent agent its own vantage
+    point and its own tag on every event it emits, with no other change
+    in behavior.
+    """
+
+    def __init__(
+        self,
+        seed: int,
+        config: PerceptionConfig | None = None,
+        camera: Camera | None = None,
+        source_id: str = SOURCE_ID,
+    ):
         self.config = config or PerceptionConfig()
         self.noiser = DetectionNoiser(seed, self.config)
-        self.cam = VirtualCamera(make_camera())
+        self.cam = VirtualCamera(camera or make_camera())
+        self.source_id = source_id
         self._prev_player_visible: dict[str, bool] = {}
         self._prev_ball_visible = False
         self._last_reported_holder: str | None = None
@@ -68,7 +83,7 @@ class DetectionStream:
                     events.append(
                         {
                             "t": round(t, 3),
-                            "source": SOURCE_ID,
+                            "source": self.source_id,
                             "type": "person_pos",
                             "id": label_map.get(pid, pid),
                             "pos": list(self.noiser.jitter(player.pos)),
@@ -78,7 +93,7 @@ class DetectionStream:
                 events.append(
                     {
                         "t": round(t, 3),
-                        "source": SOURCE_ID,
+                        "source": self.source_id,
                         "type": "person_left_view",
                         "id": pid,
                     }
@@ -95,7 +110,7 @@ class DetectionStream:
                 events.append(
                     {
                         "t": round(t, 3),
-                        "source": SOURCE_ID,
+                        "source": self.source_id,
                         "type": "ball_seen",
                         "holder": reported_holder,
                         "pos": list(self.noiser.jitter(snap.ball.pos)),
@@ -106,7 +121,7 @@ class DetectionStream:
             events.append(
                 {
                     "t": round(t, 3),
-                    "source": SOURCE_ID,
+                    "source": self.source_id,
                     "type": "ball_lost",
                     "last_holder": self._last_reported_holder,
                 }

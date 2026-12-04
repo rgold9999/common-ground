@@ -1,9 +1,10 @@
 import json
 
+from sim.entities import Camera
 from sim.scenarios import SCENARIOS, scenario_simple_passes, scenario_walk_behind
 
 from perception.config import PerceptionConfig
-from perception.stream import DetectionStream, write_full_detection_replay
+from perception.stream import DetectionStream, make_camera, write_full_detection_replay
 
 NOISELESS = PerceptionConfig(drop_rate=0.0, pos_noise_std=0.0, id_swap_rate=0.0)
 
@@ -59,6 +60,52 @@ def test_determinism_with_noise_enabled():
         return all_events
 
     assert run() == run()
+
+
+def test_default_camera_and_source_id_match_the_original_single_camera_setup():
+    # backward compatibility: every pre-multi-agent call site constructs
+    # DetectionStream with no camera/source_id, and must behave exactly
+    # as before.
+    stream = DetectionStream(seed=1, config=NOISELESS)
+    assert stream.source_id == "cam0"
+    assert stream.cam.camera.pos == make_camera().pos
+
+
+def test_custom_camera_and_source_id_are_used():
+    s = scenario_simple_passes()
+    custom_cam = Camera(pos=(20.0, 150.0), facing_deg=23.0, fov_deg=150.0, range=1300.0)
+    stream = DetectionStream(seed=1, config=NOISELESS, camera=custom_cam, source_id="cam3")
+    assert stream.cam.camera.pos == (20.0, 150.0)
+    events = stream.tick(0.0, s.snapshot_at(0.0))
+    assert events
+    assert all(e["source"] == "cam3" for e in events)
+
+
+def test_two_independent_streams_at_different_positions_disagree_on_visibility():
+    # the whole point of a second agent: a different vantage point sees
+    # a genuinely different subset of the room at the same instant, not
+    # a copy of the first camera's stream. P1 walks behind the pillar in
+    # this scenario (see its own docstring), so the two cameras really
+    # must disagree about ball visibility at some ticks, not just in
+    # principle.
+    s = scenario_walk_behind()
+    cam_top = DetectionStream(seed=2, config=NOISELESS)  # the original fixed camera
+    cam_side = DetectionStream(
+        seed=2,
+        config=NOISELESS,
+        camera=Camera(pos=(20.0, 150.0), facing_deg=23.0, fov_deg=150.0, range=1300.0),
+        source_id="cam3",
+    )
+    n_steps = int(s.duration_s / NOISELESS.tick_interval_s) + 1
+    disagreement_ticks = 0
+    for i in range(n_steps):
+        t = min(i * NOISELESS.tick_interval_s, s.duration_s)
+        snap = s.snapshot_at(t)
+        top_ball = any(e["type"] == "ball_seen" for e in cam_top.tick(t, snap))
+        side_ball = any(e["type"] == "ball_seen" for e in cam_side.tick(t, snap))
+        if top_ball != side_ball:
+            disagreement_ticks += 1
+    assert disagreement_ticks > 0
 
 
 def test_write_full_detection_replay_structure(tmp_path):
