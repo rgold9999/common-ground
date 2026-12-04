@@ -35,7 +35,7 @@ def test_belief_panel_subtitle_and_title_fit():
     # sim/renderer.py draw_belief_panel: panel_w=280, text at x0+8
     panel_w = 280
     avail = panel_w - 8 - 8
-    assert _fits("the belief: camera + math", avail)
+    assert _fits("video analytics: cam+math", avail)
     assert _fits("guess: P1 (0.60)  H=1.10", avail)
     assert _fits("locked until you guess", avail)
 
@@ -54,7 +54,7 @@ def test_claims_panel_subtitle_and_rows_fit():
     assert _fits("guesses this round:", panel_w - 16)
     for label in (
         "audience",
-        "belief only (cam+math)",
+        "video analytics (cam+math)",
         "LLM only (chatbot, no math)",
         "embodied AI (cam+math+LLM)",
     ):

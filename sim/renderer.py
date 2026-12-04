@@ -232,8 +232,12 @@ def draw_belief_panel(
     """The belief model's probability bars -- a plain Bayesian tracker
     computed entirely in code (belief/model.py) from camera detections
     alone. It has no access to the LLM and no access to ground truth;
-    nothing here is an LLM guess. Defaults to the dev viewer's
-    top-right-of-the-room position; the game UI passes an explicit
+    nothing here is an LLM guess. Labeled "video analytics" on screen
+    (not "the belief") because that's literally what this layer is: the
+    same math-over-detections category of thing already deployed in
+    commercial camera analytics today, no LLM required or used.
+
+    Defaults to the dev viewer's top-right-of-the-room position; the game UI passes an explicit
     sidebar position instead.
 
     reveal=False masks the numbers (panel/subtitle still draw, so the
@@ -249,7 +253,7 @@ def draw_belief_panel(
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
 
-    subtitle = font.render("the belief: camera + math", True, (170, 200, 255))
+    subtitle = font.render("video analytics: cam+math", True, (170, 200, 255))
     screen.blit(subtitle, (x0 + 8, y0 + 6))
 
     if not reveal:

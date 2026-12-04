@@ -53,19 +53,23 @@ CLAIMS_H = 226  # 4 guessers x 2 lines each (label, then its guess) + header
 SCOREBOARD_Y = CLAIMS_Y + CLAIMS_H + 10
 SCOREBOARD_H = 150
 
-# Named to match the sidebar's "the belief (camera + math)" panel
-# exactly -- belief_alone IS that panel's output, taken directly, no
-# LLM; calling it "robot only" elsewhere was a second, competing name
-# for the same thing and read as a different concept. "embodied AI" for
-# hybrid is deliberate, not just a label swap: hybrid is the one guesser
-# that actually runs all three layers (camera -> belief -> LLM), i.e.
-# the full stack this project is pitching as "embodied AI" -- the other
+# Named to match the sidebar's "video analytics" panel exactly --
+# belief_alone IS that panel's output, taken directly, no LLM; calling
+# it "robot only" or "belief only" elsewhere was a second, competing
+# name for the same thing and read as a different concept. "video
+# analytics" names what it actually is: the same math-over-detections
+# category of thing already deployed in commercial camera analytics
+# today -- naming the familiar real-world category, same reasoning as
+# "LLM only (chatbot, no math)" below. "embodied AI" for hybrid is
+# deliberate, not just a label swap: hybrid is the one guesser that
+# actually runs all three layers (camera -> belief -> LLM), i.e. the
+# full stack this project is pitching as "embodied AI" -- the other
 # three are baselines/ablations (human, math with no LLM, LLM with no
 # belief state) that exist to show why each layer matters, not
 # equally-valid alternatives to it.
 GUESSER_LABELS = {
     "audience": "audience",
-    "belief_alone": "belief only",
+    "belief_alone": "analytics",
     "llm_alone": "LLM only",
     "hybrid": "embodied AI",
 }
@@ -88,10 +92,13 @@ SCOREBOARD_LABELS = GUESSER_LABELS
 # embodied AI for its own sake: it's today's common "chatbot read the
 # camera log" pattern (no tracking math underneath), shown specifically
 # to demonstrate that embodied AI beats it. "chatbot" names that role
-# directly instead of only listing its inputs.
+# directly instead of only listing its inputs. belief_alone got the
+# same treatment -- "video analytics" names ITS real-world category
+# (the same math-over-detections thing commercial camera systems
+# already do, no LLM), not just a shorter technical label.
 CLAIMS_LABELS = {
     "audience": "audience",
-    "belief_alone": "belief only (cam+math)",
+    "belief_alone": "video analytics (cam+math)",
     "llm_alone": "LLM only (chatbot, no math)",
     "hybrid": "embodied AI (cam+math+LLM)",
 }
@@ -210,7 +217,7 @@ def draw_thinking_banner(screen: pygame.Surface, font: pygame.font.Font) -> None
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (20, 20, 28, 235), (0, 0, panel_w, panel_h), border_radius=8)
     screen.blit(panel, (x0, y0))
-    text = font.render("Asking the belief model and the LLM...", True, TEXT_COLOR)
+    text = font.render("Asking video analytics and the LLM...", True, TEXT_COLOR)
     screen.blit(
         text, (x0 + panel_w // 2 - text.get_width() // 2, y0 + panel_h // 2 - text.get_height() // 2)
     )

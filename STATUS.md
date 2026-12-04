@@ -267,3 +267,17 @@ First real-audience feedback: people got confused telling belief only/LLM only/e
 A second round of live feedback on the same panel, a sharper question this time: people weren't missing LLM only's *inputs* (the "(cam, no math)" descriptor read fine) -- they didn't understand *why that row exists at all*, since embodied AI also has an LLM. The missing piece was role, not inputs: llm_alone isn't a weaker embodied AI for its own sake, it's today's common "chatbot reads the camera log, no tracking math underneath" pattern -- the thing most "add an LLM to analytics" products already are -- shown specifically so embodied AI has something to beat. Changed `CLAIMS_LABELS["llm_alone"]` from "LLM only (cam, no math)" to **"LLM only (chatbot, no math)"**: naming the role ("chatbot" -- the familiar thing) instead of only listing inputs answers "why show this" without anyone needing to ask the presenter. belief_alone/hybrid's descriptors were left alone since those weren't the part people got stuck on.
 
 132 tests passing (font-fit test updated in place again, no new test needed).
+
+## Seventeenth pass: "belief" renamed to "video analytics" everywhere, completing the naming-by-role pattern
+
+The user's own suggestion, completing the pattern the "chatbot" fix started: rename "belief"/"belief only" to "video analytics" wherever it's user-facing, since that's literally the real-world category this layer belongs to -- the same math-over-camera-detections thing commercial video analytics products already do, no LLM involved. Now all three non-audience rows name a recognizable real category instead of an internal model name: **video analytics** (cam+math), **LLM only / chatbot** (no math), **embodied AI** (both). Changed:
+
+- `sim/renderer.py`'s belief-panel subtitle: "the belief: camera + math" -> **"video analytics: cam+math"** (had to drop "traditional" and shorten "camera + math" to fit the panel's 280px width -- a one-pixel-margin single-line fit wasn't worth the risk, so it also lost a few characters relative to the claims panel's version).
+- `game/renderer.py`'s `CLAIMS_LABELS["belief_alone"]`: "belief only (cam+math)" -> **"video analytics (cam+math)"**.
+- `GUESSER_LABELS`/`SCOREBOARD_LABELS["belief_alone"]`: "belief only" -> **"analytics"** (not "analytics only" -- that was 2px from the SCORE column and visually collided with it in a render check; plain "analytics" reads fine next to "audience"/"LLM only"/"embodied AI" in the same table without needing the parallel "only" suffix there).
+- The THINKING banner: "Asking the belief model and the LLM..." -> **"Asking video analytics and the LLM..."**.
+- `belief_alone_guess()`'s internal detail string, for consistency (not currently displayed anywhere, but same terminology throughout the codebase matters for whoever reads it next).
+
+Deliberately left alone: all internal code identifiers (`belief_alone`, `BeliefModel`, `BeliefQuery`, `belief/model.py`, `BELIEF_Y`, etc.) -- those are accurately named after what the code does (a Bayesian belief model), and renaming them is a much bigger refactor than what was asked; only the on-screen/user-facing strings changed.
+
+132 tests passing (existing font-fit assertions updated in place for the new strings; caught and fixed the scoreboard-column collision via a render check before committing).

@@ -45,7 +45,7 @@ def belief_alone_guess(belief_query: BeliefQuery) -> dict:
     return {
         "guesser": "belief_alone",
         "guess": belief_query.top_holder,
-        "detail": f"{belief_query.top_prob:.0%} confidence (belief model only, no LLM)",
+        "detail": f"{belief_query.top_prob:.0%} confidence (video analytics only, no LLM)",
         "backend": "code",
     }
 
