@@ -16,6 +16,7 @@ import pygame
 
 from sim.config import PLAYER_COLORS, ROOM_H, ROOM_W
 
+from game.round import BACKPACK
 from game.timeline import CustodySegment
 
 PANEL_BG = (30, 30, 40)
@@ -139,13 +140,15 @@ def draw_custody_timeline(
 
 
 def draw_question_prompt(screen: pygame.Surface, font: pygame.font.Font) -> None:
+    # Top-center, not mid-room: a mid-room panel this opaque would paint
+    # directly over whatever player happens to be standing there.
     panel_w, panel_h = 460, 50
     x0 = ROOM_W // 2 - panel_w // 2
-    y0 = ROOM_H // 2 - panel_h // 2
+    y0 = 40
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (20, 20, 28, 235), (0, 0, panel_w, panel_h), border_radius=8)
     screen.blit(panel, (x0, y0))
-    text = font.render("Who has the ball?  press 1 / 2 / 3 / U(nknown)", True, TEXT_COLOR)
+    text = font.render("Who has the ball?  press 1/2/3  U=unknown  B=backpack", True, TEXT_COLOR)
     screen.blit(
         text, (x0 + panel_w // 2 - text.get_width() // 2, y0 + panel_h // 2 - text.get_height() // 2)
     )
@@ -154,7 +157,7 @@ def draw_question_prompt(screen: pygame.Surface, font: pygame.font.Font) -> None
 def draw_thinking_banner(screen: pygame.Surface, font: pygame.font.Font) -> None:
     panel_w, panel_h = 460, 50
     x0 = ROOM_W // 2 - panel_w // 2
-    y0 = ROOM_H // 2 - panel_h // 2
+    y0 = 40
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (20, 20, 28, 235), (0, 0, panel_w, panel_h), border_radius=8)
     screen.blit(panel, (x0, y0))
@@ -179,7 +182,11 @@ def draw_reveal_banner(
 
     title = big_font.render("ROUND OVER", True, (120, 255, 160))
     screen.blit(title, (x0 + panel_w // 2 - title.get_width() // 2, y0 + 10))
-    text = font.render(f"Ground truth: {ground_truth_holder} had the ball.", True, TEXT_COLOR)
+    if ground_truth_holder == BACKPACK:
+        truth_text = "Ground truth: the ball was hidden in the backpack."
+    else:
+        truth_text = f"Ground truth: {ground_truth_holder} had the ball."
+    text = font.render(truth_text, True, TEXT_COLOR)
     screen.blit(text, (x0 + panel_w // 2 - text.get_width() // 2, y0 + 50))
     hint = font.render("[space] next round   [1-6] jump to a scenario", True, (190, 190, 190))
     screen.blit(hint, (x0 + panel_w // 2 - hint.get_width() // 2, y0 + 74))

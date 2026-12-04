@@ -22,21 +22,31 @@ def test_concealed_ball_hides_without_changing_holder():
 
 
 def test_hidden_container_has_no_holder_then_is_retrieved():
+    # two hide/retrieve cycles: hidden 5-14 (P2 retrieves), visible 14-16,
+    # hidden again 16-25 (P3 retrieves), visible 25-30
     s = scenario_hidden_container()
     backpack = CONTAINERS[0]
 
     before = s.ball_at(2.0)
-    during = s.ball_at(9.0)
-    after = s.ball_at(18.0)
+    during_first = s.ball_at(9.0)
+    between_cycles = s.ball_at(15.0)
+    during_second = s.ball_at(20.0)
+    after = s.ball_at(27.0)
 
     assert before.holder == "P1"
-    assert during.state == BallState.HIDDEN_CONTAINER
-    assert during.holder is None
-    assert during.container == backpack["name"]
-    assert during.pos == backpack["pos"]
+    assert during_first.state == BallState.HIDDEN_CONTAINER
+    assert during_first.holder is None
+    assert during_first.container == backpack["name"]
+    assert during_first.pos == backpack["pos"]
+
+    assert between_cycles.state == BallState.HELD_VISIBLE
+    assert between_cycles.holder == "P2"
+
+    assert during_second.state == BallState.HIDDEN_CONTAINER
+    assert during_second.holder is None
 
     assert after.state == BallState.HELD_VISIBLE
-    assert after.holder == "P2"  # retrieved by P2, not the original holder P1
+    assert after.holder == "P3"  # second retrieval, by a different player than P1 or P2
 
 
 def test_exit_reenter_path_goes_far_from_start_and_back():

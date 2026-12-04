@@ -8,7 +8,14 @@ from belief.model import BeliefModel
 from narrator.narrator import Narrator
 
 from game.config import GameConfig
-from game.round import pick_target_pause_t, play_round, prepare_round
+from game.round import (
+    BACKPACK,
+    ground_truth_label,
+    guess_is_correct,
+    pick_target_pause_t,
+    play_round,
+    prepare_round,
+)
 
 
 def test_play_round_returns_valid_structure(monkeypatch):
@@ -18,11 +25,11 @@ def test_play_round_returns_valid_structure(monkeypatch):
         result = play_round(scenario_key=key, rng=random.Random(1), narrator=narrator)
         assert result.scenario_key == key
         assert 0.0 < result.pause_t < SCENARIOS[key].duration_s
-        # "UNKNOWN" is the truthful answer whenever the pause lands while
-        # the ball is genuinely hidden in a container (scenario 5): nobody
-        # is holding it, so that's a real, scoreable ground truth, not a
-        # failure to determine one.
-        assert result.ground_truth_holder in {"P1", "P2", "P3", "UNKNOWN"}
+        # "BACKPACK" is the truthful answer whenever the pause lands while
+        # the ball is genuinely hidden in the container (scenario 5):
+        # nobody is holding it, so that's a real, distinct, scoreable
+        # ground truth, not the same as "unclear".
+        assert result.ground_truth_holder in {"P1", "P2", "P3", "UNKNOWN", BACKPACK}
         assert set(result.automated_guesses.keys()) == {"belief_alone", "llm_alone", "hybrid"}
         for guess in result.automated_guesses.values():
             assert guess["guess"] in {"P1", "P2", "P3", "UNKNOWN"}
@@ -65,6 +72,37 @@ def test_random_scenario_choice_when_key_omitted(monkeypatch):
     narrator = Narrator(use_llm=False)
     result = play_round(rng=random.Random(42), narrator=narrator)
     assert result.scenario_key in SCENARIOS
+
+
+def test_ground_truth_label_is_backpack_when_ball_hidden_in_container():
+    scenario = SCENARIOS["5"]
+    ball = scenario.ball_at(9.0)  # inside the first hide window (5-14)
+    assert ground_truth_label(ball) == BACKPACK
+
+
+def test_ground_truth_label_is_holder_when_held():
+    scenario = SCENARIOS["5"]
+    ball = scenario.ball_at(2.0)
+    assert ground_truth_label(ball) == "P1"
+
+
+def test_guess_is_correct_exact_match():
+    assert guess_is_correct("P1", "P1") is True
+    assert guess_is_correct("P2", "P1") is False
+    assert guess_is_correct(BACKPACK, BACKPACK) is True
+
+
+def test_guess_is_correct_forgives_unknown_when_truth_is_backpack():
+    # the belief model/LLM-alone/hybrid can't express "it's in the
+    # backpack" specifically (their vocabulary is P1/P2/P3/UNKNOWN), so
+    # UNKNOWN is treated as correct when the truth is BACKPACK
+    assert guess_is_correct("UNKNOWN", BACKPACK) is True
+    # but not the reverse: guessing BACKPACK when it's actually unclear
+    # (or held by someone) is not automatically correct
+    assert guess_is_correct(BACKPACK, "UNKNOWN") is False
+    assert guess_is_correct(BACKPACK, "P1") is False
+    # and UNKNOWN is not just always correct -- only when truth is BACKPACK
+    assert guess_is_correct("UNKNOWN", "P1") is False
 
 
 def test_live_replay_of_event_log_matches_precomputed_belief_query():

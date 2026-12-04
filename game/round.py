@@ -8,18 +8,43 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
-from sim.entities import BallState
+from sim.entities import BallSnapshot, BallState
 from sim.scenarios import SCENARIOS, Scenario
 
 from perception.config import PerceptionConfig
 from perception.stream import DetectionStream
 
-from belief.model import BeliefModel, BeliefQuery
+from belief.model import UNKNOWN, BeliefModel, BeliefQuery
 
 from narrator.narrator import Narrator
 
 from game.config import GameConfig
 from game.guessers import belief_alone_guess, hybrid_guess, llm_alone_guess
+
+BACKPACK = "BACKPACK"
+
+
+def ground_truth_label(ball: BallSnapshot) -> str:
+    """The reveal-able truth for a paused moment: a named player, BACKPACK
+    when the ball is genuinely hidden there (nobody holds it -- that's a
+    distinct, knowable fact, not the same as "unclear"), or UNKNOWN only as
+    a last-resort fallback that should not normally be reachable once a
+    round is guaranteed to never pause mid-flight."""
+    if ball.state == BallState.HIDDEN_CONTAINER:
+        return BACKPACK
+    return ball.holder or UNKNOWN
+
+
+def guess_is_correct(guess: str, ground_truth: str) -> bool:
+    """A guess scores correct on an exact match, or when the ball was
+    genuinely in the backpack and the guesser said UNKNOWN -- the belief
+    model and the LLM-alone/hybrid guessers have no way to express "it's in
+    the backpack" specifically (their vocabulary is P1/P2/P3/UNKNOWN), so
+    UNKNOWN is the closest correct answer available to them. The audience
+    gets the more precise BACKPACK option and is scored on it directly."""
+    if guess == ground_truth:
+        return True
+    return ground_truth == BACKPACK and guess == UNKNOWN
 
 
 @dataclass
@@ -48,6 +73,13 @@ def pick_target_pause_t(scenario: Scenario, config: GameConfig, rng: random.Rand
     if scenario.pass_events and config.min_pass_events_before_pause > 0:
         idx = min(config.min_pass_events_before_pause, len(scenario.pass_events)) - 1
         lo = max(lo, scenario.pass_events[idx].t_end)
+    if scenario.conceal_events:
+        # at least the first full conceal-then-reveal cycle must have
+        # played out, not just the start of concealing
+        lo = max(lo, scenario.conceal_events[0].t_end)
+    if scenario.container_events:
+        # the ball must have actually been retrieved, not just hidden
+        lo = max(lo, scenario.container_events[0].t_end)
     hi = max(hi, lo)
     for _ in range(config.max_flight_rejection_attempts):
         t = rng.uniform(lo, hi)
@@ -99,7 +131,7 @@ def prepare_round(
     # right up to pause_t
     belief.step(pause_t)
     belief_query = belief.query()
-    ground_truth_holder = scenario.ball_at(pause_t).holder or "UNKNOWN"
+    ground_truth_holder = ground_truth_label(scenario.ball_at(pause_t))
 
     return RoundSetup(
         scenario_key=key,

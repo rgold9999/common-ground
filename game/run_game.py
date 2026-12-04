@@ -63,7 +63,7 @@ from game.renderer import (
     draw_scoreboard,
     draw_thinking_banner,
 )
-from game.round import guess_all, pick_target_pause_t
+from game.round import BACKPACK, ground_truth_label, guess_all, guess_is_correct, pick_target_pause_t
 from game.scoreboard import Scoreboard
 from game.timeline import build_custody_segments
 
@@ -72,6 +72,7 @@ GUESS_KEYS = {
     pygame.K_2: "P2",
     pygame.K_3: "P3",
     pygame.K_u: UNKNOWN,
+    pygame.K_b: BACKPACK,
 }
 SCENARIO_KEYS = {
     pygame.K_1: "1",
@@ -147,16 +148,16 @@ class GameSession:
             self.belief.step(self.t)
 
         should_pause = self.pending_question or self.t >= self.target_pause_t
-        ball_state_now = self.scenario.ball_at(self.t).state
-        if should_pause and ball_state_now != BallState.IN_FLIGHT:
+        ball_now = self.scenario.ball_at(self.t)
+        if should_pause and ball_now.state != BallState.IN_FLIGHT:
             self.actual_pause_t = self.t
-            self.ground_truth_holder = self.scenario.ball_at(self.t).holder or UNKNOWN
+            self.ground_truth_holder = ground_truth_label(ball_now)
             self.state = QUESTION
         elif self.t >= self.scenario.duration_s:
             # scenario ran out before any pause condition landed outside a
             # flight window (shouldn't normally happen); pause here anyway
             self.actual_pause_t = self.t
-            self.ground_truth_holder = self.scenario.ball_at(self.t).holder or UNKNOWN
+            self.ground_truth_holder = ground_truth_label(ball_now)
             self.state = QUESTION
 
     def record_audience_guess(self, guess: str) -> None:
@@ -169,7 +170,7 @@ class GameSession:
             k: v["guess"] for k, v in self.automated_guesses.items()
         }}
         for guesser, guess in all_guesses.items():
-            self.scoreboard.record(guesser, guess == self.ground_truth_holder)
+            self.scoreboard.record(guesser, guess_is_correct(guess, self.ground_truth_holder))
         self.state = REVEAL
 
 
@@ -185,9 +186,9 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
         gt = session.ground_truth_holder
         for k, v in session.automated_guesses.items():
             guess_text[k] = v["guess"]
-        correctness["audience"] = session.audience_guess == gt
+        correctness["audience"] = guess_is_correct(session.audience_guess, gt)
         for k, v in session.automated_guesses.items():
-            correctness[k] = v["guess"] == gt
+            correctness[k] = guess_is_correct(v["guess"], gt)
     else:
         guess_text.update({"belief_alone": "?", "llm_alone": "?", "hybrid": "?"})
         correctness = {k: None for k in ["audience", "belief_alone", "llm_alone", "hybrid"]}

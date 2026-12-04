@@ -39,12 +39,27 @@ def test_in_flight_position_is_between_endpoints():
     assert min(p1_pos[0], p2_pos[0]) <= mid[0] <= max(p1_pos[0], p2_pos[0])
 
 
-def test_fake_pass_never_transfers_holder():
+def test_fake_pass_nudge_never_transfers_holder():
+    # fake_pass now has real passes too, so only check that the fake-out
+    # nudge windows specifically never change who holds the ball
     s = scenario_fake_pass()
-    for t in [0.0, 4.9, 5.0, 5.4, 5.8, 6.5, 19.9]:
+    for t in [5.5, 5.7, 5.9, 6.1, 6.3]:
+        ball = s.ball_at(t)
+        assert ball.holder == "P2"
+        assert ball.state == BallState.HELD_VISIBLE
+    for t in [15.5, 15.7, 15.9, 16.1, 16.3]:
         ball = s.ball_at(t)
         assert ball.holder == "P1"
         assert ball.state == BallState.HELD_VISIBLE
+
+
+def test_fake_pass_real_passes_do_transfer_holder():
+    s = scenario_fake_pass()
+    assert s.ball_at(0.0).holder == "P1"
+    assert s.ball_at(4.0).holder == "P2"
+    assert s.ball_at(9.0).holder == "P3"
+    assert s.ball_at(14.0).holder == "P1"
+    assert s.ball_at(19.0).holder == "P2"
 
 
 def test_walk_behind_crosses_pillar_x_range():

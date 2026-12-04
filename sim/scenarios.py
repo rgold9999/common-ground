@@ -314,17 +314,35 @@ def scenario_walk_behind() -> Scenario:
 
 
 def scenario_fake_pass() -> Scenario:
-    p1 = [(0.0, (300.0, 350.0))]
-    p2 = [(0.0, (780.0, 350.0))]
-    p3 = [(0.0, (500.0, 600.0))]
+    # Real passes circulate the ball P1 -> P2 -> P3 -> P1 -> P2 (like
+    # simple_passes, just fewer laps), with two fake-out nudges sprinkled
+    # in between real passes -- a single isolated fake with no other ball
+    # movement read as "nothing is happening" for most of the round.
+    #
+    # Reuses simple_passes' exact triangle (not fake_pass's old, unrelated
+    # one): every pairwise edge between these three points is already
+    # verified clear of the pillar, which matters now that real passes
+    # (not just a static nudge) fly directly between them.
+    p1 = [(0.0, (150.0, 200.0))]
+    p2 = [(0.0, (480.0, 150.0))]
+    p3 = [(0.0, (280.0, 580.0))]
     return Scenario(
         key="3",
         name="fake_pass",
         seed=3,
-        duration_s=20.0,
+        duration_s=24.0,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
-        fake_pass_events=[FakePassEvent(5.0, 5.8, "P1", "P2")],
+        pass_events=[
+            PassEvent(3.0, 3.5, "P1", "P2"),
+            PassEvent(8.0, 8.5, "P2", "P3"),
+            PassEvent(13.0, 13.5, "P3", "P1"),
+            PassEvent(18.0, 18.5, "P1", "P2"),
+        ],
+        fake_pass_events=[
+            FakePassEvent(5.5, 6.3, "P2", "P3"),
+            FakePassEvent(15.5, 16.3, "P1", "P3"),
+        ],
     )
 
 
@@ -354,28 +372,34 @@ def scenario_concealed_ball() -> Scenario:
 def scenario_hidden_container() -> Scenario:
     backpack = CONTAINERS[0]
     # P1 carries the ball to the backpack and leaves it there; P2 walks
-    # over and retrieves it later, so the holder actually changes hands
-    # through the hiding spot rather than back to the original holder.
+    # over and retrieves it later. P2 then hides it again (standing right
+    # there, no need to walk anywhere) and P3 walks over for a second
+    # retrieval -- two cycles, two different retrievers, instead of one.
     p1 = [
         (0.0, (300.0, 350.0)),
         (5.0, backpack["pos"]),
-        (20.0, backpack["pos"]),
+        (30.0, backpack["pos"]),
     ]
     p2 = [
         (0.0, (780.0, 150.0)),
         (14.0, backpack["pos"]),
-        (22.0, backpack["pos"]),
+        (30.0, backpack["pos"]),
     ]
-    p3 = [(0.0, (780.0, 550.0))]
+    p3 = [
+        (0.0, (600.0, 550.0)),  # not directly behind P2 on the same camera ray
+        (25.0, backpack["pos"]),
+        (30.0, backpack["pos"]),
+    ]
     return Scenario(
         key="5",
         name="hidden_container",
         seed=5,
-        duration_s=22.0,
+        duration_s=30.0,
         initial_holder="P1",
         player_paths={"P1": p1, "P2": p2, "P3": p3},
         container_events=[
-            ContainerEvent(5.0, 14.0, backpack["name"], backpack["pos"], retriever_id="P2")
+            ContainerEvent(5.0, 14.0, backpack["name"], backpack["pos"], retriever_id="P2"),
+            ContainerEvent(16.0, 25.0, backpack["name"], backpack["pos"], retriever_id="P3"),
         ],
     )
 
