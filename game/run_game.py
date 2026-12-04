@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import random
 import sys
+from pathlib import Path
 
 import pygame
 
@@ -93,6 +94,23 @@ SCENARIO_KEYS = {
 SPEED_LEVELS = [1.0, 2.0, 4.0, 8.0, 16.0]
 
 PLAYING, QUESTION, THINKING, REVEAL = "playing", "question", "thinking", "reveal"
+
+BACKGROUND_MUSIC_PATH = Path(__file__).resolve().parent.parent / "assets" / "audio" / "background_loop.wav"
+
+
+def init_background_music() -> bool:
+    """Loads the procedurally generated ambient loop (see
+    assets/audio/generate_background_loop.py -- no external samples, so
+    no copyright/licensing concerns). Returns False instead of raising if
+    there's no audio device available (e.g. a headless/CI environment),
+    so the game is fully playable without sound either way."""
+    try:
+        pygame.mixer.init()
+        pygame.mixer.music.load(str(BACKGROUND_MUSIC_PATH))
+        pygame.mixer.music.set_volume(0.35)
+        return True
+    except pygame.error:
+        return False
 
 
 class GameSession:
@@ -229,6 +247,10 @@ def main() -> int:
     scoreboard = Scoreboard()
     session = GameSession(rng, narrator, scoreboard)
 
+    audio_ready = init_background_music()
+    music_started = False
+    music_paused = True
+
     running = True
     paused = False
     speed_idx = 0
@@ -261,6 +283,22 @@ def main() -> int:
 
         if session.state == PLAYING and not paused:
             session.step(dt * SPEED_LEVELS[speed_idx])
+
+        # Background music only plays while the ball/players are actually
+        # moving: silent during the question/thinking/reveal states and
+        # while the presenter has paused playback by hand.
+        if audio_ready:
+            should_play_music = session.state == PLAYING and not paused
+            if should_play_music and (not music_started or music_paused):
+                if not music_started:
+                    pygame.mixer.music.play(loops=-1)
+                    music_started = True
+                else:
+                    pygame.mixer.music.unpause()
+                music_paused = False
+            elif not should_play_music and music_started and not music_paused:
+                pygame.mixer.music.pause()
+                music_paused = True
 
         snap = session.scenario.snapshot_at(session.t)
 
