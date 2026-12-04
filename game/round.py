@@ -1,4 +1,4 @@
-"""One round: play a scenario up to a random pause point, collect the three
+"""One round: play a scenario up to a random pause point, collect the two
 automated guesses (the audience's guess is collected separately, live, by
 the caller), then reveal ground truth so the caller can score it.
 """
@@ -19,7 +19,7 @@ from belief.model import UNKNOWN, BeliefModel, BeliefQuery
 from narrator.narrator import Narrator
 
 from game.config import GameConfig
-from game.guessers import belief_alone_guess, hybrid_guess, llm_alone_guess
+from game.guessers import belief_alone_guess, hybrid_guess
 
 BACKPACK = "BACKPACK"
 
@@ -44,9 +44,9 @@ def ground_truth_label(ball: BallSnapshot) -> str:
 
 def guess_is_correct(guess: str, ground_truth: str) -> bool:
     """Exact match only. UNKNOWN used to be forgiven as "correct" whenever
-    the truth was BACKPACK, on the reasoning that belief_alone/llm_alone/
-    hybrid have no vocabulary to say "it's in the backpack" (they only
-    ever output P1/P2/P3/UNKNOWN), so UNKNOWN was "the closest correct
+    the truth was BACKPACK, on the reasoning that belief_alone/hybrid have
+    no vocabulary to say "it's in the backpack" (they only ever output
+    P1/P2/P3/UNKNOWN), so UNKNOWN was "the closest correct
     answer available to them." On reflection that's not honest scoring:
     an honest admission of not knowing is still not the same fact as "it's
     in the backpack," and crediting it as correct overstates these
@@ -65,7 +65,7 @@ class RoundResult:
     ground_truth_holder: str
     belief_query: BeliefQuery
     event_log: list[dict]
-    automated_guesses: dict  # "belief_alone" / "llm_alone" / "hybrid" -> guess dict
+    automated_guesses: dict  # "belief_alone" / "hybrid" -> guess dict
 
 
 def pick_target_pause_t(scenario: Scenario, config: GameConfig, rng: random.Random) -> float:
@@ -153,13 +153,12 @@ def prepare_round(
     )
 
 
-def guess_all(event_log: list[dict], belief_query: BeliefQuery, narrator: Narrator) -> dict:
-    """The LLM-dependent half of a round: all three automated guessers,
-    given whatever event log/belief state a round actually produced (either
+def guess_all(belief_query: BeliefQuery, narrator: Narrator) -> dict:
+    """The LLM-dependent half of a round: both automated guessers, given
+    whatever belief state a round actually produced (either
     prepare_round's precomputed replay, or a live game's real-time one)."""
     return {
         "belief_alone": belief_alone_guess(belief_query),
-        "llm_alone": llm_alone_guess(event_log),
         "hybrid": hybrid_guess("Who has the ball?", belief_query, narrator),
     }
 
@@ -167,7 +166,7 @@ def guess_all(event_log: list[dict], belief_query: BeliefQuery, narrator: Narrat
 def compute_guesses(setup: RoundSetup, narrator: Narrator) -> dict:
     """Convenience wrapper over guess_all for RoundSetup-based callers
     (prepare_round's precomputed, non-interactive path)."""
-    return guess_all(setup.event_log, setup.belief_query, narrator)
+    return guess_all(setup.belief_query, narrator)
 
 
 def play_round(

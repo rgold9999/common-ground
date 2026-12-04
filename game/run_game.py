@@ -1,6 +1,8 @@
 """The game: play a scenario, pause for a question, collect guesses from
-the audience, the belief model alone, the LLM alone, and the hybrid
-(belief + LLM), reveal ground truth, and keep score.
+the audience, video analytics alone, and the embodied AI hybrid
+(video analytics + LLM), reveal ground truth, and keep score. The LLM
+given only the raw detection log (no video analytics) was dropped as a
+compared guesser -- see STATUS.md.
 
 Controls:
   during playback   space=pause  return=ask now  f=cycle playback speed
@@ -210,7 +212,7 @@ class GameSession:
         self.state = THINKING
 
     def resolve_guesses(self) -> None:
-        self.automated_guesses = guess_all(self.event_log, self.belief.query(), self.narrator)
+        self.automated_guesses = guess_all(self.belief.query(), self.narrator)
         all_guesses = {"audience": self.audience_guess, **{
             k: v["guess"] for k, v in self.automated_guesses.items()
         }}
@@ -236,10 +238,8 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
     guess_text: dict[str, str] = {"audience": session.audience_guess or "?"}
     correctness: dict[str, bool | None] = {}
     if session.state == THINKING:
-        guess_text.update(
-            {"belief_alone": "...", "llm_alone": "thinking...", "hybrid": "thinking..."}
-        )
-        correctness = {k: None for k in ["audience", "belief_alone", "llm_alone", "hybrid"]}
+        guess_text.update({"belief_alone": "...", "hybrid": "thinking..."})
+        correctness = {k: None for k in ["audience", "belief_alone", "hybrid"]}
     elif session.state == REVEAL and session.automated_guesses:
         gt = session.ground_truth_holder
         for k, v in session.automated_guesses.items():
@@ -248,8 +248,8 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
         for k, v in session.automated_guesses.items():
             correctness[k] = guess_is_correct(v["guess"], gt)
     else:
-        guess_text.update({"belief_alone": "?", "llm_alone": "?", "hybrid": "?"})
-        correctness = {k: None for k in ["audience", "belief_alone", "llm_alone", "hybrid"]}
+        guess_text.update({"belief_alone": "?", "hybrid": "?"})
+        correctness = {k: None for k in ["audience", "belief_alone", "hybrid"]}
     return guess_text, correctness
 
 

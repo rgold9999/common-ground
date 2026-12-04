@@ -55,7 +55,6 @@ def test_claims_panel_subtitle_and_rows_fit():
     for label in (
         "audience",
         "video analytics (cam+math)",
-        "LLM only (chatbot, no math)",
         "embodied AI (cam+math+LLM)",
     ):
         assert _fits(label, panel_w - 16)

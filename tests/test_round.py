@@ -31,7 +31,7 @@ def test_play_round_returns_valid_structure(monkeypatch):
         # nobody is holding it, so that's a real, distinct, scoreable
         # ground truth, not the same as "unclear".
         assert result.ground_truth_holder in {"P1", "P2", "P3", "UNKNOWN", BACKPACK}
-        assert set(result.automated_guesses.keys()) == {"belief_alone", "llm_alone", "hybrid"}
+        assert set(result.automated_guesses.keys()) == {"belief_alone", "hybrid"}
         for guess in result.automated_guesses.values():
             assert guess["guess"] in {"P1", "P2", "P3", "UNKNOWN"}
 
@@ -111,8 +111,8 @@ def test_guess_is_correct_exact_match():
 
 def test_guess_is_correct_does_not_forgive_unknown_for_backpack():
     # UNKNOWN used to be scored as correct whenever the truth was
-    # BACKPACK, on the reasoning that belief_alone/llm_alone/hybrid have
-    # no vocabulary to say "it's in the backpack" -- but an honest "I
+    # BACKPACK, on the reasoning that belief_alone/hybrid have no
+    # vocabulary to say "it's in the backpack" -- but an honest "I
     # don't know" is still not the same fact as "it's in the backpack",
     # and crediting it as correct overstated these guessers' accuracy.
     assert guess_is_correct("UNKNOWN", BACKPACK) is False

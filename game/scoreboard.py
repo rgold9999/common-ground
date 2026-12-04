@@ -1,4 +1,4 @@
-"""Round-by-round tally for the four guessers. With ~10-20 rounds this is a
+"""Round-by-round tally for the three guessers. With ~10-20 rounds this is a
 live demo prop, not a statistically meaningful benchmark -- say so in the UI.
 """
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-GUESSERS = ["audience", "belief_alone", "llm_alone", "hybrid"]
+GUESSERS = ["audience", "belief_alone", "hybrid"]
 
 
 @dataclass

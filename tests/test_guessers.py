@@ -3,12 +3,7 @@ from belief.model import UNKNOWN, BeliefQuery
 from narrator import llm
 from narrator.narrator import Narrator
 
-from game.guessers import (
-    belief_alone_guess,
-    extract_player_mention,
-    hybrid_guess,
-    llm_alone_guess,
-)
+from game.guessers import belief_alone_guess, extract_player_mention, hybrid_guess
 
 
 def _query(top_holder="P1", top_prob=0.9):
@@ -45,37 +40,6 @@ def test_belief_alone_guess_matches_belief_query():
     assert g["guesser"] == "belief_alone"
     assert g["guess"] == "P2"
     assert g["backend"] == "code"
-
-
-def test_llm_alone_guess_offline_fallback_uses_last_seen_holder(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    event_log = [
-        {"t": 1.0, "type": "ball_seen", "holder": "P1", "pos": [1, 1], "conf": 0.9},
-        {"t": 2.0, "type": "ball_lost", "last_holder": "P1"},
-        {"t": 3.0, "type": "ball_seen", "holder": "P3", "pos": [2, 2], "conf": 0.9},
-    ]
-    g = llm_alone_guess(event_log)
-    assert g["backend"] == "template"
-    assert g["guess"] == "P3"
-
-
-def test_llm_alone_guess_offline_fallback_unknown_with_no_ball_seen(monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    event_log = [{"t": 1.0, "type": "person_pos", "id": "P1", "pos": [1, 1]}]
-    g = llm_alone_guess(event_log)
-    assert g["guess"] == UNKNOWN
-
-
-def test_llm_alone_guess_uses_llm_backend_when_available(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key-for-test")
-
-    def _canned(*args, **kwargs):
-        return "My best guess is P2, based on the last sighting."
-
-    monkeypatch.setattr(llm, "answer_blind", _canned)
-    g = llm_alone_guess([{"t": 0.0, "type": "ball_seen", "holder": "P1", "pos": [0, 0], "conf": 0.9}])
-    assert g["backend"] == "llm"
-    assert g["guess"] == "P2"
 
 
 def test_hybrid_guess_falls_back_to_belief_top_when_template():

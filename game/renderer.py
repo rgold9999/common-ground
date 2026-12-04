@@ -35,7 +35,7 @@ GAME_WINDOW_W = ROOM_W + SIDEBAR_W
 # and only outlines the room's own 1000x700 rect, so the extra strip
 # below the room on the left just reads as plain background, same as
 # the sidebar's own gaps between panels; nothing else needs to change.
-GAME_WINDOW_H = 840
+GAME_WINDOW_H = 798  # shrank 42px (one claims-panel row) when llm_alone was dropped
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -49,7 +49,7 @@ TIMELINE_BAR_H = 22
 # + 20 for the caption line under the bar (solid/striped/gray legend),
 # + 20 more before the next panel starts
 CLAIMS_Y = TIMELINE_Y + TIMELINE_BAR_H + 40
-CLAIMS_H = 226  # 4 guessers x 2 lines each (label, then its guess) + header
+CLAIMS_H = 184  # 3 guessers x 2 lines each (label, then its guess) + header
 SCOREBOARD_Y = CLAIMS_Y + CLAIMS_H + 10
 SCOREBOARD_H = 150
 
@@ -59,47 +59,33 @@ SCOREBOARD_H = 150
 # name for the same thing and read as a different concept. "video
 # analytics" names what it actually is: the same math-over-detections
 # category of thing already deployed in commercial camera analytics
-# today -- naming the familiar real-world category, same reasoning as
-# "LLM only (chatbot, no math)" below. "embodied AI" for hybrid is
-# deliberate, not just a label swap: hybrid is the one guesser that
-# actually runs all three layers (camera -> belief -> LLM), i.e. the
-# full stack this project is pitching as "embodied AI" -- the other
-# three are baselines/ablations (human, math with no LLM, LLM with no
-# belief state) that exist to show why each layer matters, not
-# equally-valid alternatives to it.
+# today -- naming the familiar real-world category. "embodied AI" for
+# hybrid is deliberate, not just a label swap: hybrid is the one guesser
+# that actually runs all three layers (camera -> belief -> LLM), i.e.
+# the full stack this project is pitching as "embodied AI" -- video
+# analytics is the baseline/ablation (math with no LLM) that exists to
+# show why the LLM layer matters, not an equally-valid alternative to
+# it. The LLM given only the raw detection log (no video analytics) was
+# a third guesser here, dropped after live feedback: people kept asking
+# why it existed at all if embodied AI also has an LLM, and answering
+# that required more explanation than the row was worth -- see
+# STATUS.md.
 GUESSER_LABELS = {
     "audience": "audience",
     "belief_alone": "analytics",
-    "llm_alone": "LLM only",
     "hybrid": "embodied AI",
 }
 SCOREBOARD_LABELS = GUESSER_LABELS
 
 # Live audiences kept losing track of what actually differs between the
-# three non-audience guessers, even after the naming cleanup above --
-# the names alone don't say what each one does or doesn't see. These
-# spell it out, parallel across rows so the pattern (camera is common to
-# all three; math and LLM are the two things being toggled) reads at a
-# glance: belief only has the math but not the LLM, LLM only has the LLM
-# but not the math, embodied AI has both. Claims-panel only -- the
-# scoreboard's columns are too narrow for this, so SCOREBOARD_LABELS
-# above (short names) is unchanged.
-#
-# llm_alone's descriptor got a second round of live feedback: "doesn't
-# embodied AI always have an LLM, so what's the point of LLM alone?"
-# People weren't missing the inputs (cam/math/LLM reads fine) -- they
-# didn't know WHY this row exists at all. It's not a weaker version of
-# embodied AI for its own sake: it's today's common "chatbot read the
-# camera log" pattern (no tracking math underneath), shown specifically
-# to demonstrate that embodied AI beats it. "chatbot" names that role
-# directly instead of only listing its inputs. belief_alone got the
-# same treatment -- "video analytics" names ITS real-world category
-# (the same math-over-detections thing commercial camera systems
-# already do, no LLM), not just a shorter technical label.
+# two non-audience guessers, even after the naming cleanup above -- the
+# names alone don't say what each one does or doesn't see. This spells
+# it out: video analytics has the math but not the LLM, embodied AI has
+# both. Claims-panel only -- the scoreboard's columns are too narrow for
+# this, so SCOREBOARD_LABELS above (short names) is unchanged.
 CLAIMS_LABELS = {
     "audience": "audience",
     "belief_alone": "video analytics (cam+math)",
-    "llm_alone": "LLM only (chatbot, no math)",
     "hybrid": "embodied AI (cam+math+LLM)",
 }
 
@@ -122,7 +108,7 @@ def draw_claims_panel(
     screen.blit(subtitle, (x0 + 8, y0 + 24))
 
     y = y0 + 48
-    for guesser in ["audience", "belief_alone", "llm_alone", "hybrid"]:
+    for guesser in ["audience", "belief_alone", "hybrid"]:
         label = CLAIMS_LABELS[guesser]
         guess = guess_text.get(guesser, "?")
         is_correct = correctness.get(guesser)

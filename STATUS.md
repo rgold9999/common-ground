@@ -281,3 +281,16 @@ The user's own suggestion, completing the pattern the "chatbot" fix started: ren
 Deliberately left alone: all internal code identifiers (`belief_alone`, `BeliefModel`, `BeliefQuery`, `belief/model.py`, `BELIEF_Y`, etc.) -- those are accurately named after what the code does (a Bayesian belief model), and renaming them is a much bigger refactor than what was asked; only the on-screen/user-facing strings changed.
 
 132 tests passing (existing font-fit assertions updated in place for the new strings; caught and fixed the scoreboard-column collision via a render check before committing).
+
+## Eighteenth pass: dropped the LLM-only guesser entirely; "video analytics" stays, keeps its name
+
+After the "chatbot" framing, the user asked directly: remove the LLM-only guesser entirely (it kept needing more explanation than the row was worth), keep video analytics -- don't remove that one, just keep the "video analytics" naming. Removed end to end, not just hidden in the UI:
+
+- `game/guessers.py`: deleted `llm_alone_guess()` and its only helper, `_naive_last_seen_holder()`; dropped the now-unused `os` and `narrator.llm as llm_backend` imports.
+- `narrator/llm.py`: deleted `answer_blind()` and `BLIND_SYSTEM_PROMPT` (nothing else called them); dropped the now-unused `json` import.
+- `game/round.py`: `guess_all()` no longer takes an `event_log` parameter (it was only ever used to call the now-gone `llm_alone_guess`) -- updated both call sites (`compute_guesses`, `game/run_game.py`'s `resolve_guesses`).
+- `game/scoreboard.py`: `GUESSERS` list drops `"llm_alone"` (three guessers now, docstring updated).
+- `game/renderer.py`: `GUESSER_LABELS`/`CLAIMS_LABELS` drop the `llm_alone` entry; `draw_claims_panel`'s row loop is now `["audience", "belief_alone", "hybrid"]`; `CLAIMS_H` shrank from 226 to 184 (one fewer two-line row) and `GAME_WINDOW_H` shrank to match (840 -> 798), so the window isn't carrying empty space for a row that no longer exists.
+- Tests updated to match: removed the three `llm_alone_guess`-specific tests from `tests/test_guessers.py`; `tests/test_round.py`'s structure/comment assertions and `tests/test_sidebar_text_fit.py`'s claims-panel fit list updated to the new two-guesser (plus audience) shape.
+
+129 tests passing (down from 132 -- three tests removed along with the feature they tested, not a regression).
