@@ -135,6 +135,11 @@ class Scenario:
     fake_pass_events: list[FakePassEvent] = field(default_factory=list)
     conceal_events: list[ConcealEvent] = field(default_factory=list)
     container_events: list[ContainerEvent] = field(default_factory=list)
+    # Opt-in only: draws the pillar's blind spot overlay (sim/renderer.py's
+    # draw_camera_shadow). False for every existing scenario -- only
+    # camera_blind_spot (key "7", illustrative, not in the playable
+    # rotation) sets this, so nothing about the other six changes.
+    show_camera_shadow: bool = False
 
     def player_pos(self, player_id: str, t: float) -> tuple[float, float]:
         return _pos_at(self.player_paths[player_id], t)
@@ -498,6 +503,40 @@ def scenario_exit_reenter() -> Scenario:
     )
 
 
+def scenario_camera_blind_spot() -> Scenario:
+    """Illustrative only -- not in game/round.py's PLAYABLE_SCENARIO_KEYS,
+    so the live audience game is completely untouched by this. P1 carries
+    the ball in a straight line through the pillar's permanent blind spot
+    from the camera's one fixed position, and pauses there for several
+    seconds (long enough to read clearly, not just flash past), so the
+    dev viewer (sim/run_scenario.py) can show concretely where the camera
+    is and what it structurally cannot see from there.
+
+    (700.0, 460.0) is the pause point: confirmed, not eyeballed, by
+    grid-sampling perception.geometry.line_of_sight_clear against the
+    real camera/pillar in sim.config -- it sits well inside the blocked
+    region with margin on every side, not right at its edge.
+    """
+    p1 = [
+        (0.0, (300.0, 460.0)),
+        (5.0, (700.0, 460.0)),
+        (11.0, (700.0, 460.0)),
+        (16.0, (300.0, 460.0)),
+        (20.0, (300.0, 460.0)),
+    ]
+    p2 = [(0.0, (150.0, 150.0))]
+    p3 = [(0.0, (850.0, 150.0))]
+    return Scenario(
+        key="7",
+        name="camera_blind_spot",
+        seed=7,
+        duration_s=20.0,
+        initial_holder="P1",
+        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        show_camera_shadow=True,
+    )
+
+
 SCENARIOS: dict[str, Scenario] = {}
 
 
@@ -509,6 +548,7 @@ def _register() -> None:
         scenario_concealed_ball,
         scenario_hidden_container,
         scenario_exit_reenter,
+        scenario_camera_blind_spot,
     ):
         s = builder()
         SCENARIOS[s.key] = s

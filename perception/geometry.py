@@ -84,3 +84,37 @@ def line_of_sight_clear(
         if circle_blocks_segment(p0, p1, center, radius):
             return False
     return True
+
+
+def occluder_shadow_polygon(
+    camera_pos: Point, rect: tuple[float, float, float, float], far_y: float
+) -> list[Point]:
+    """The region behind an axis-aligned rect occluder, as seen from
+    camera_pos, extended out to far_y -- for VISUALIZING what
+    line_of_sight_clear()/rect_blocks_segment() already decide, not a new
+    occlusion rule of its own. For a convex shape and an external
+    viewpoint, the silhouette is exactly the two corners at the extremes
+    of angular position as seen from that point (a standard result for
+    convex shapes) -- found here by sorting the 4 corners by angle from
+    camera_pos and taking the first/last. Each is then projected further
+    along its own camera-to-corner ray until it reaches far_y, giving a
+    4-point polygon: [near_a, far_a, far_b, near_b].
+
+    Assumes the occluder is entirely within the camera's forward (lower
+    angular half, i.e. no camera-to-corner ray points back toward
+    negative y) cone, true for this project's one fixed camera/pillar --
+    not a general-purpose polygon clipper for an arbitrary camera angle.
+    """
+    rx, ry, rw, rh = rect
+    corners = [(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)]
+    by_angle = sorted(corners, key=lambda c: _angle_deg(c[0] - camera_pos[0], c[1] - camera_pos[1]))
+    near_a, near_b = by_angle[0], by_angle[-1]
+
+    def _project(corner: Point) -> Point:
+        dx, dy = corner[0] - camera_pos[0], corner[1] - camera_pos[1]
+        if dy <= 0:
+            return corner
+        t = (far_y - camera_pos[1]) / dy
+        return (camera_pos[0] + t * dx, camera_pos[1] + t * dy)
+
+    return [near_a, _project(near_a), _project(near_b), near_b]

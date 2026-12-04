@@ -240,3 +240,16 @@ Spotted directly from a reveal screenshot: ground truth was "the ball was hidden
 124 tests passing (1 test renamed/rewritten to assert the corrected, stricter behavior; no new count change since it replaced an existing test rather than adding one).
 
 Also added the "where does Explain actually earn its keep" explanation (same wording the user asked to put in the pitch) to both decks' architecture-slide speaker notes.
+
+## Fourteenth pass: a camera-blind-spot illustration, isolated from everything else on purpose
+
+The user asked where the camera actually sits, and whether visualizing its blind spot (blocked by the pillar) would help tell the story -- explicitly asking for this as a new, separate scenario "so we don't mess up what we have right now." Camera facts, for the record: one fixed virtual camera at `CAMERA_POS = (500, 10)` (sim/config.py), near the top wall, facing south (`CAMERA_FACING_DEG = 90`), a wide 150-degree FOV, 760px range. The pillar occluder sits at `(630, 310, 60, 80)` -- off to the right and below the camera, so its shadow (the region genuinely unreachable by line of sight) widens and drifts further right as it extends away from the camera, confirmed by grid-sampling `perception.geometry.line_of_sight_clear` directly rather than eyeballing it.
+
+Added, all isolated behind a new opt-in flag so nothing about the existing 6 scenarios or the live game changes:
+- `perception/geometry.occluder_shadow_polygon(camera_pos, rect, far_y)`: a pure geometry function that computes the actual blocked-region polygon for visualization -- not a new occlusion rule, just drawing what `line_of_sight_clear` already decides. Uses the standard result that a convex shape's silhouette from an external point is its two angularly-extreme corners, projects each outward along its own camera-ray to `far_y`.
+- `Scenario.show_camera_shadow: bool = False` -- a new field on the `Scenario` dataclass, off for every existing scenario.
+- `sim/scenarios.py`'s new `scenario_camera_blind_spot()` (key `"7"`): P1 carries the ball in a straight line directly into the pillar's blind spot and pauses there for 6 seconds (long enough to read clearly, not just flash past), `show_camera_shadow=True`. Deliberately **not** added to `game/round.PLAYABLE_SCENARIO_KEYS` -- the live audience game is completely untouched; this only shows up in the dev viewer.
+- `sim/renderer.draw_camera_shadow()`: draws the pillar's shadow as a translucent red polygon labeled "camera can't see here," only ever called when a scenario opts in.
+- `sim/run_scenario.py` (the dev/ground-truth viewer, not the game): added key `7` to reach it, and gated the new draw call on `scenario.show_camera_shadow`.
+
+132 tests passing (9 new): geometry tests cross-checking the drawn polygon's near corners and far-projection against the function's own math, plus (separately) the scenario's actual pause point against `line_of_sight_clear` directly as an independent oracle; scenario-registration tests confirming every *other* scenario still has the flag off and that key "7" never appears in the playable rotation; a render smoke test.

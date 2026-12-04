@@ -31,6 +31,8 @@ from sim.config import (
 )
 from sim.entities import BallState, WorldSnapshot
 
+from perception.geometry import occluder_shadow_polygon
+
 HUD_COLOR = (220, 220, 220)
 HUD_BG = (0, 0, 0)
 
@@ -86,6 +88,26 @@ def draw_camera_cone(screen: pygame.Surface) -> None:
     pygame.draw.polygon(cone_surface, (255, 255, 255, 30), points)
     screen.blit(cone_surface, (0, 0))
     pygame.draw.circle(screen, (255, 255, 255), (int(cx), int(cy)), 6)
+
+
+def draw_camera_shadow(screen: pygame.Surface, font: pygame.font.Font) -> None:
+    """The pillar's permanent blind spot from the camera's one fixed
+    position (sim.config.CAMERA_POS never moves) -- the exact region
+    perception.geometry.line_of_sight_clear already treats as blocked
+    for every scenario, drawn here so it reads as a real shape on screen
+    instead of an invisible rule you have to be told about. Only called
+    for scenarios that opt in (Scenario.show_camera_shadow); every
+    existing scenario leaves this off, so nothing about them changes."""
+    for occ in OCCLUDERS:
+        poly = occluder_shadow_polygon(CAMERA_POS, occ["rect"], float(ROOM_H))
+        shadow_surface = pygame.Surface((ROOM_W, ROOM_H), pygame.SRCALPHA)
+        pygame.draw.polygon(shadow_surface, (200, 40, 40, 70), poly)
+        screen.blit(shadow_surface, (0, 0))
+
+        cx = sum(p[0] for p in poly) / len(poly)
+        cy = sum(p[1] for p in poly) / len(poly)
+        label = font.render("camera can't see here", True, (255, 170, 170))
+        screen.blit(label, (cx - label.get_width() / 2, cy - label.get_height() / 2))
 
 
 def draw_players(screen: pygame.Surface, snap: WorldSnapshot, font: pygame.font.Font) -> None:

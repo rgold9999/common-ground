@@ -5,6 +5,10 @@ Controls:
   r      restart current scenario
   1-6    choose scenario (simple_passes, walk_behind, fake_pass,
          concealed_ball, hidden_container, exit_reenter)
+  7      camera_blind_spot -- illustrative only, not in the game's
+         playable rotation: shows where the one fixed camera is and
+         draws the pillar's blind spot on screen while a player pauses
+         inside it
   g      toggle ground-truth overlay (development only)
   esc    quit
 
@@ -28,6 +32,7 @@ from sim.renderer import (
     draw_ball,
     draw_belief_panel,
     draw_camera_cone,
+    draw_camera_shadow,
     draw_containers,
     draw_detection_rings,
     draw_hud,
@@ -101,6 +106,7 @@ def main() -> int:
                     pygame.K_4,
                     pygame.K_5,
                     pygame.K_6,
+                    pygame.K_7,
                 ):
                     key = {
                         pygame.K_1: "1",
@@ -109,6 +115,7 @@ def main() -> int:
                         pygame.K_4: "4",
                         pygame.K_5: "5",
                         pygame.K_6: "6",
+                        pygame.K_7: "7",
                     }[event.key]
                     close_loggers(world.t)
                     world, gt_logger, det_stream, det_logger, belief = _new_session(key)
@@ -152,6 +159,8 @@ def main() -> int:
         draw_occluders(screen, font)
         draw_containers(screen, font)
         draw_camera_cone(screen)
+        if world.scenario.show_camera_shadow:
+            draw_camera_shadow(screen, font)
         draw_players(screen, snap, font)
         draw_ball(screen, snap)
         draw_detection_rings(screen, snap, player_detected, ball_detected)
