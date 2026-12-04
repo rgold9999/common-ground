@@ -183,6 +183,21 @@ Also removed the "Demo only: ~10-20 rounds..." footer disclaimer entirely (`draw
 
 The "claims vs. evidence" panel's value was questioned (it shows this round's specific per-guesser answers; the scoreboard only shows running totals) -- no change made pending the user's call on whether to keep, remove, or fold it into the reveal banner instead.
 
+## Tenth playtest pass: naming collision, a real font-mismatch bug, spelled-out verdicts
+
+The user caught a genuine naming problem: the sidebar's belief panel said "robot's belief" while the claims/scoreboard panels separately said "robot only" for the exact same underlying thing (belief_alone), and "hybrid" sounded like it might be a third, different concept rather than "that same belief, handed to the LLM too." Fixed by making the naming reflect what's actually true of the architecture:
+
+- **The sidebar panel is now "the belief: camera + math"** -- neutral, not "robot's," since it's not itself a decision-maker, just the shared probability signal that two of the four guessers draw from.
+- **`belief_alone` is now labeled "belief only"** everywhere (claims panel, scoreboard) -- the same word as the panel it comes directly from, not a second competing name.
+- **`hybrid` is now labeled "embodied AI"** -- deliberate, not just friendlier phrasing: hybrid is the one guesser that actually runs all three layers (camera -> belief -> LLM), i.e. the full stack this project is pitching as "embodied AI." The other three (audience, belief only, LLM only) are baselines/ablations that exist to show why each layer matters, not equally-valid alternatives to it -- worth saying out loud in the pitch, not just encoded in a label.
+- Confirmed for the record: **every guesser except the audience runs entirely on the camera's detections** -- "belief only" has 100% of the camera's data and zero LLM; "LLM only" also gets the camera's detections (as a raw event transcript) but no pre-computed probability. Nobody except the audience has anything BUT the camera feed; what differs is whether Bayesian math, an LLM, or both sit on top of it.
+
+Also while re-checking every sidebar string against the actual game font (not pygame's Arial fallback, which is what earlier width checks this session had silently used) found and fixed real overflow: the legend's "ring: seen / not seen now" and "pillar (blocks the camera)" lines, the custody bar's new caption, and the claims panel's subtitle were all sized against the wrong, narrower font and were overflowing their panels (or the window entirely) in menlo/consolas, which is what the real game renders with. All shortened to fit with margin, and 4 new tests (`tests/test_sidebar_text_fit.py`) check every fixed sidebar string against the actual game font going forward, specifically to catch this exact mistake again.
+
+Per the user's request: **"claims vs. evidence" is now "claims vs. actual"**, each row spells out **"(correct)"/"(wrong)"** instead of a bare checkmark/x (easier to read at a glance, no symbol to misread), and each guesser now gets two fixed lines (label, then its guess) instead of one long line -- guaranteed to never wrap unpredictably regardless of label or guess length. `CLAIMS_H` grew to fit (150px -> 226px), and `GAME_WINDOW_H` grew to match (760px -> 840px).
+
+110 tests passing (4 new).
+
 ## Background music during active play
 
 The user asked for background music while the ball/players are moving. Added a procedurally synthesized ambient loop (`assets/audio/generate_background_loop.py`, output committed as `assets/audio/background_loop.wav`) -- a soft A-minor pad plus a subtle tracking "tick" every 0.5s, 8 seconds long and seamless (every frequency and event timing is an exact multiple of 1/8s, so there's no phase jump or click where it repeats). Fully generated in code, not sourced from anywhere, so there's no licensing question.

@@ -187,12 +187,12 @@ def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int
     screen.blit(text, (x0 + 32, y))
     y += 18
     pygame.draw.rect(screen, OCCLUDER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
-    text = font.render("pillar (blocks the camera)", True, HUD_COLOR)
+    text = font.render("pillar (blocks camera)", True, HUD_COLOR)
     screen.blit(text, (x0 + 32, y))
     y += 22
     pygame.draw.circle(screen, DETECTED_RING_COLOR, (x0 + 16, y + 8), 8, width=2)
     pygame.draw.circle(screen, UNDETECTED_RING_COLOR, (x0 + 36, y + 8), 8, width=2)
-    text = font.render("ring: seen / not seen now", True, HUD_COLOR)
+    text = font.render("seen / not seen now", True, HUD_COLOR)
     screen.blit(text, (x0 + 54, y))
 
 
@@ -220,7 +220,7 @@ def draw_belief_panel(
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
 
-    subtitle = font.render("robot's belief (not the LLM)", True, (170, 200, 255))
+    subtitle = font.render("the belief: camera + math", True, (170, 200, 255))
     screen.blit(subtitle, (x0 + 8, y0 + 6))
     title = font.render(f"guess: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
     screen.blit(title, (x0 + 8, y0 + 24))

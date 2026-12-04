@@ -35,7 +35,7 @@ GAME_WINDOW_W = ROOM_W + SIDEBAR_W
 # and only outlines the room's own 1000x700 rect, so the extra strip
 # below the room on the left just reads as plain background, same as
 # the sidebar's own gaps between panels; nothing else needs to change.
-GAME_WINDOW_H = 760
+GAME_WINDOW_H = 840
 PANEL_W = SIDEBAR_W - 20
 
 # Sidebar rows, top to bottom. Legend/belief/timeline show throughout a
@@ -49,21 +49,25 @@ TIMELINE_BAR_H = 22
 # + 20 for the caption line under the bar (solid/striped/gray legend),
 # + 20 more before the next panel starts
 CLAIMS_Y = TIMELINE_Y + TIMELINE_BAR_H + 40
-CLAIMS_H = 150
+CLAIMS_H = 226  # 4 guessers x 2 lines each (label, then its guess) + header
 SCOREBOARD_Y = CLAIMS_Y + CLAIMS_H + 10
 SCOREBOARD_H = 150
 
-# Short on purpose: both panels render these on a single, un-wrapped
-# line together with a guess value and a correct/total suffix, so a
-# longer label ("belief model alone", "hybrid (belief + LLM)") was
-# overflowing the sidebar's width. "Robot" names what belief_alone
-# actually is: a camera feed plus Bayesian math, nothing else -- the
-# same thing an on-device analytics box on a security camera would be.
+# Named to match the sidebar's "the belief (camera + math)" panel
+# exactly -- belief_alone IS that panel's output, taken directly, no
+# LLM; calling it "robot only" elsewhere was a second, competing name
+# for the same thing and read as a different concept. "embodied AI" for
+# hybrid is deliberate, not just a label swap: hybrid is the one guesser
+# that actually runs all three layers (camera -> belief -> LLM), i.e.
+# the full stack this project is pitching as "embodied AI" -- the other
+# three are baselines/ablations (human, math with no LLM, LLM with no
+# belief state) that exist to show why each layer matters, not
+# equally-valid alternatives to it.
 GUESSER_LABELS = {
     "audience": "audience",
-    "belief_alone": "robot only",
-    "llm_alone": "LLM alone",
-    "hybrid": "hybrid",
+    "belief_alone": "belief only",
+    "llm_alone": "LLM only",
+    "hybrid": "embodied AI",
 }
 SCOREBOARD_LABELS = GUESSER_LABELS
 
@@ -80,12 +84,12 @@ def draw_claims_panel(
     pygame.draw.rect(panel, (*PANEL_BG, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
 
-    title = font.render("claims vs. evidence", True, TEXT_COLOR)
+    title = font.render("claims vs. actual", True, TEXT_COLOR)
     screen.blit(title, (x0 + 8, y0 + 6))
-    subtitle = font.render("who each guesser said has it:", True, (170, 170, 180))
+    subtitle = font.render("guesses this round:", True, (170, 170, 180))
     screen.blit(subtitle, (x0 + 8, y0 + 24))
 
-    y = y0 + 46
+    y = y0 + 48
     for guesser in ["audience", "belief_alone", "llm_alone", "hybrid"]:
         label = GUESSER_LABELS[guesser]
         guess = guess_text.get(guesser, "?")
@@ -95,13 +99,16 @@ def draw_claims_panel(
             if is_correct is None
             else (CORRECT_COLOR if is_correct else INCORRECT_COLOR)
         )
-        mark = "" if is_correct is None else (" v" if is_correct else " x")
-        # One un-wrapped line per guesser, always -- a wrapped "label: value"
-        # reads as two unrelated lines once it breaks mid-phrase, which is
-        # what made an earlier version of this panel confusing to read.
-        line = font.render(f"{label}: {guess}{mark}", True, color)
-        screen.blit(line, (x0 + 8, y))
-        y += 24
+        # Spelled out, not a bare checkmark/x -- easier to read correctly
+        # from across a room, and no symbol to misread.
+        suffix = "" if is_correct is None else (" (correct)" if is_correct else " (wrong)")
+        # Two fixed lines per guesser (label, then its guess) instead of
+        # one long "label: guess (correct)" line or a word-wrapped one --
+        # guaranteed to never overflow or wrap unpredictably, regardless
+        # of how long a label or guess value is.
+        screen.blit(font.render(label, True, TEXT_COLOR), (x0 + 8, y))
+        screen.blit(font.render(f"→ {guess}{suffix}", True, color), (x0 + 20, y + 18))
+        y += 42
 
 
 def _draw_custody_segment(
@@ -152,7 +159,7 @@ def draw_custody_timeline(
             _draw_custody_segment(screen, sx, ex, y0, bar_h, color, seg.confirmed)
     pygame.draw.rect(screen, (10, 10, 14), (x0, y0, bar_w, bar_h), width=1)
 
-    caption = font.render("seen / assumed (striped) / unknown", True, (170, 170, 180))
+    caption = font.render("seen, assumed, unknown", True, (170, 170, 180))
     screen.blit(caption, (x0, y0 + bar_h + 4))
 
 
