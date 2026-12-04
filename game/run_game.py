@@ -359,6 +359,7 @@ def main() -> int:
             belief_query.entropy,
             x0=SIDEBAR_X,
             y0=BELIEF_Y,
+            reveal=session.state in (THINKING, REVEAL),
         )
         segments = build_custody_segments_with_assumptions(
             session.event_log, session.belief_history, session.t

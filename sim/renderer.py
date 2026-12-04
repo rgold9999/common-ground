@@ -205,6 +205,7 @@ def draw_belief_panel(
     entropy: float,
     x0: int | None = None,
     y0: int = 10,
+    reveal: bool = True,
 ) -> None:
     """The belief model's probability bars -- a plain Bayesian tracker
     computed entirely in code (belief/model.py) from camera detections
@@ -212,6 +213,12 @@ def draw_belief_panel(
     nothing here is an LLM guess. Defaults to the dev viewer's
     top-right-of-the-room position; the game UI passes an explicit
     sidebar position instead.
+
+    reveal=False masks the numbers (panel/subtitle still draw, so the
+    sidebar layout doesn't jump) -- the game passes this before the
+    audience's guess is locked in, so nobody can just read the answer
+    off the live bars instead of actually guessing. Always True for the
+    dev viewer, which has no audience guess to protect.
     """
     panel_w, panel_h = 280, 166
     if x0 is None:
@@ -222,6 +229,12 @@ def draw_belief_panel(
 
     subtitle = font.render("the belief: camera + math", True, (170, 200, 255))
     screen.blit(subtitle, (x0 + 8, y0 + 6))
+
+    if not reveal:
+        hidden = font.render("locked until you guess", True, (150, 150, 160))
+        screen.blit(hidden, (x0 + 8, y0 + 30))
+        return
+
     title = font.render(f"guess: {top_holder} ({top_prob:.2f})  H={entropy:.2f}", True, HUD_COLOR)
     screen.blit(title, (x0 + 8, y0 + 24))
 

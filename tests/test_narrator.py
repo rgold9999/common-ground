@@ -57,6 +57,31 @@ def test_template_who_contains_exact_belief_numbers():
     assert "84%" in text
 
 
+def test_template_who_explains_a_sustained_holder_not_just_the_number():
+    # last_seen_holder == top_holder but the sighting was a while ago (not
+    # "just now") -- the narration must say more than the belief panel's
+    # own bars already show, or it has zero value over reading the panel.
+    q = _query(t=15.0, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2")
+    text = template.answer("who", q, [])
+    assert "P2 most likely has the ball" in text
+    assert "5.4s ago" in text
+    assert "handoff" in text
+
+
+def test_template_who_flags_just_confirmed_sightings_differently():
+    q = _query(t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2")
+    text = template.answer("who", q, [])
+    assert "Directly confirmed just now" in text
+    assert "s ago" not in text
+
+
+def test_template_who_explains_a_handoff_when_belief_disagrees_with_last_sighting():
+    q = _query(t=12.0, last_seen_t=9.6, last_seen_holder="P1", top_holder="P2")
+    text = template.answer("who", q, [])
+    assert "Last directly seen with P1" in text
+    assert "P2 is now the most reachable candidate" in text
+
+
 def test_template_how_confident_contains_entropy_and_prob():
     q = _query()
     text = template.answer("how_confident", q, summarize_evidence(q.evidence))

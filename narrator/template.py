@@ -12,15 +12,42 @@ from belief.model import UNKNOWN, BeliefQuery
 from narrator.questions import QuestionType
 
 HIGH_ENTROPY_BITS = 1.0  # ~ equivalent to real uncertainty among 2+ states
+RECENT_SIGHTING_S = 0.5  # ~2 perception ticks; within this, treat as "just confirmed"
 
 
 def _who(q: BeliefQuery) -> str:
+    """Bare "X at Y% confidence" is exactly what the belief panel's bars
+    already show -- restating only that number gives the narration zero
+    value over just reading the panel. last_seen_t/last_seen_holder are
+    already part of BeliefQuery (computed by belief/model.py, never
+    invented here), so use them to say *why*, not just repeat *what*."""
+    gap = None if q.last_seen_t is None else q.t - q.last_seen_t
+
     if q.top_holder == UNKNOWN:
-        return (
+        base = (
             f"Unknown right now. Nobody is confidently holding the ball "
             f"(best guess is {q.top_holder} at only {q.top_prob:.0%})."
         )
-    return f"{q.top_holder} most likely has the ball, at {q.top_prob:.0%} confidence."
+        if q.last_seen_holder and gap is not None:
+            base += (
+                f" Last confirmed with {q.last_seen_holder} {gap:.1f}s ago; nobody's been "
+                f"reachable enough since to take over with any confidence."
+            )
+        return base
+
+    base = f"{q.top_holder} most likely has the ball, at {q.top_prob:.0%} confidence."
+    if gap is None:
+        return base
+    if q.last_seen_holder == q.top_holder:
+        if gap <= RECENT_SIGHTING_S:
+            return f"{base} Directly confirmed just now."
+        return f"{base} Last directly seen with {q.last_seen_holder} {gap:.1f}s ago; nothing since suggests a handoff."
+    if q.last_seen_holder:
+        return (
+            f"{base} Last directly seen with {q.last_seen_holder}, but {q.top_holder} is now "
+            f"the most reachable candidate."
+        )
+    return base
 
 
 def _what(q: BeliefQuery, facts: list[str]) -> str:

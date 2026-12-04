@@ -37,6 +37,7 @@ def test_belief_panel_subtitle_and_title_fit():
     avail = panel_w - 8 - 8
     assert _fits("the belief: camera + math", avail)
     assert _fits("guess: P1 (0.60)  H=1.10", avail)
+    assert _fits("locked until you guess", avail)
 
 
 def test_custody_caption_fits_the_bar_width():

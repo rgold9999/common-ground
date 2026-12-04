@@ -210,7 +210,7 @@ def draw_reveal_banner(
     x0 = ROOM_W // 2 - panel_w // 2
     y0 = 40
     explanation_lines = (
-        _wrap_to_lines(font, hybrid_explanation, panel_w - 40, max_lines=2)
+        _wrap_to_lines(font, hybrid_explanation, panel_w - 40, max_lines=3)
         if hybrid_explanation
         else []
     )
