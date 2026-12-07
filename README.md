@@ -78,6 +78,7 @@ running it (it opens your camera).
 pytest
 ```
 
-See `CONCORD_RULES.md` for a summary of the hackathon presentation deck
+See `HACKATHON_SUMMARY.md` for the as-submitted hackathon writeup (with
+screenshots), `CONCORD_RULES.md` for a summary of the presentation deck
 (why CONCORD exists and how it decides), and `STATUS.md` for the running
 build log: what was built in what order, and why.
