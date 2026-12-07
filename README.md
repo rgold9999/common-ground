@@ -78,5 +78,6 @@ running it (it opens your camera).
 pytest
 ```
 
-See `STATUS.md` for the running build log: what was built in what order,
-and why.
+See `CONCORD_RULES.md` for a summary of the hackathon presentation deck
+(why CONCORD exists and how it decides), and `STATUS.md` for the running
+build log: what was built in what order, and why.
