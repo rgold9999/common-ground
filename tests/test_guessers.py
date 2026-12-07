@@ -3,7 +3,7 @@ from belief.model import UNKNOWN, BeliefQuery
 from narrator import llm
 from narrator.narrator import Narrator
 
-from game.guessers import belief_alone_guess, extract_player_mention, hybrid_guess
+from game.guessers import extract_player_mention, hybrid_guess
 
 
 def _query(top_holder="P1", top_prob=0.9):
@@ -32,14 +32,6 @@ def test_extract_player_mention_finds_unknown_words():
 
 def test_extract_player_mention_returns_none_when_unparseable():
     assert extract_player_mention("That's a great question about the room.") is None
-
-
-def test_belief_alone_guess_matches_belief_query():
-    q = _query(top_holder="P2", top_prob=0.77)
-    g = belief_alone_guess(q)
-    assert g["guesser"] == "belief_alone"
-    assert g["guess"] == "P2"
-    assert g["backend"] == "code"
 
 
 def test_hybrid_guess_falls_back_to_belief_top_when_template():

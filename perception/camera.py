@@ -37,7 +37,7 @@ class VirtualCamera:
 
     def ball_visible(self, snap: WorldSnapshot, visible_players: dict[str, bool]) -> bool:
         ball = snap.ball
-        if ball.state in (BallState.HELD_CONCEALED, BallState.HIDDEN_CONTAINER):
+        if ball.state == BallState.HELD_CONCEALED:
             return False
         if ball.state == BallState.HELD_VISIBLE:
             return bool(ball.holder) and visible_players.get(ball.holder, False)

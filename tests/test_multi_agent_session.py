@@ -121,11 +121,25 @@ def test_game_session_resolve_guesses_uses_the_fused_belief():
     session, scoreboard = _play_full_round(seed=1)
     assert session.per_agent_queries is not None
     assert len(session.per_agent_queries) == 3
-    assert set(session.automated_guesses.keys()) == {"belief_alone", "hybrid"}
+    assert set(session.automated_guesses.keys()) == {"hybrid"}
     summary = {row["guesser"]: row for row in scoreboard.summary()}
     assert summary["audience"]["total"] == 1
-    assert summary["belief_alone"]["total"] == 1
     assert summary["hybrid"]["total"] == 1
+
+
+def test_game_session_narrates_each_agent_independently():
+    # each camera is now its own camera -> belief -> LLM stack: it gets
+    # its own narration of its own (unreconciled) belief query, not just
+    # a number, and never the fused/certified one -- scoring is untouched,
+    # these are purely illustrative, never a 4th scored guesser.
+    session, _ = _play_full_round(seed=1)
+    assert session.per_agent_narrations is not None
+    assert len(session.per_agent_narrations) == 3
+    for narration, query in zip(session.per_agent_narrations, session.per_agent_queries):
+        assert narration["guess"] in {"P1", "P2", "P3", "UNKNOWN"}
+        assert narration["guess"] == query.top_holder  # template backend always defers to the belief top
+        assert isinstance(narration["detail"], str) and narration["detail"]
+    assert set(session.automated_guesses.keys()) == {"hybrid"}  # unchanged: still audience vs. one robot
 
 
 def test_game_session_consensus_event_log_is_never_fed_to_a_belief_model():

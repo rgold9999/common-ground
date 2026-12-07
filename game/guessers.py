@@ -1,12 +1,15 @@
-"""The two automated 'brains' compared each round (the other two are the
-live audience and the LLM-only guesser, dropped -- see STATUS.md -- from
-game/run_game.py):
+"""The automated guesser compared against the live audience each round
+(a second one, belief_alone/"video analytics", and before that a third,
+an LLM-only guesser, were both dropped -- see STATUS.md):
 
-  - belief_alone: the belief model's own top holder (pure code, M3)
-  - hybrid: the LLM given the belief state too (this is just M4's narrator)
+  - hybrid: the embodied AI -- CONCORD's certified belief state (3 camera
+    agents fused into one), handed to the LLM narrator (M4) to answer in
+    its own words. The guess itself still always traces back to the
+    belief state's own top holder; the LLM only ever contributes an
+    identity guess (P1/P2/P3/UNKNOWN) when it can't be parsed from its text.
 
-Confidence/probability numbers always come from the belief model; the
-hybrid condition only ever contributes an identity guess (P1/P2/P3/UNKNOWN).
+Confidence/probability numbers always come from the belief model, never
+the LLM.
 """
 
 from __future__ import annotations
@@ -30,15 +33,6 @@ def extract_player_mention(text: str) -> str | None:
     if UNKNOWN_WORDS_RE.search(text):
         return UNKNOWN
     return None
-
-
-def belief_alone_guess(belief_query: BeliefQuery) -> dict:
-    return {
-        "guesser": "belief_alone",
-        "guess": belief_query.top_holder,
-        "detail": f"{belief_query.top_prob:.0%} confidence (video analytics only, no LLM)",
-        "backend": "code",
-    }
 
 
 def hybrid_guess(question: str, belief_query: BeliefQuery, narrator: Narrator) -> dict:

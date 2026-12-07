@@ -3,12 +3,12 @@ from game.scoreboard import GUESSERS, Scoreboard
 
 def test_record_and_accuracy():
     sb = Scoreboard()
-    sb.record("belief_alone", True)
-    sb.record("belief_alone", False)
-    sb.record("belief_alone", True)
-    assert sb.total["belief_alone"] == 3
-    assert sb.correct["belief_alone"] == 2
-    assert abs(sb.accuracy("belief_alone") - (2 / 3)) < 1e-9
+    sb.record("hybrid", True)
+    sb.record("hybrid", False)
+    sb.record("hybrid", True)
+    assert sb.total["hybrid"] == 3
+    assert sb.correct["hybrid"] == 2
+    assert abs(sb.accuracy("hybrid") - (2 / 3)) < 1e-9
 
 
 def test_accuracy_is_zero_with_no_rounds():

@@ -11,7 +11,7 @@ DURATION_S = 3.0
 def main() -> int:
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("worldstate M0 smoke test")
+    pygame.display.set_caption("Common Ground M0 smoke test")
     clock = pygame.time.Clock()
 
     start_ticks = pygame.time.get_ticks()

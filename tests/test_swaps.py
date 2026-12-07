@@ -8,7 +8,7 @@ from perception.camera import VirtualCamera
 from perception.stream import make_camera
 
 
-SCENARIOS_WITH_SWAPS = ["1", "2", "4", "6"]
+SCENARIOS_WITH_SWAPS = ["1", "2", "3", "4", "6"]
 
 
 def test_no_player_collisions_during_swaps():
@@ -16,10 +16,7 @@ def test_no_player_collisions_during_swaps():
     same point -- regression for a bug where both walked the same direct
     line in opposite directions and collided exactly at the midpoint.
 
-    Scoped to the scenarios with the swap mechanic: hidden_container (5)
-    has its own, intentional close approach (P2 walks up to the backpack
-    to retrieve the ball from where P1 is standing), which is a documented,
-    deliberate overlap, not a swap-related bug.
+    Scoped to the scenarios with the swap mechanic.
     """
     for key in SCENARIOS_WITH_SWAPS:
         scenario = SCENARIOS[key]

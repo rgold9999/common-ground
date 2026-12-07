@@ -64,7 +64,14 @@ Belief model output (computed in code, final, do not change these numbers):
 - full distribution: {dist_str}
 - entropy: {belief_query.entropy:.3f} bits
 - last direct sighting: t={belief_query.last_seen_t}, holder={belief_query.last_seen_holder}, \
-pos={belief_query.last_seen_pos}
+pos={belief_query.last_seen_pos}, by={belief_query.last_seen_source}, \
+that camera's own detector confidence={belief_query.last_seen_conf}
+
+Note: "top probability" above may already be CONCORD's fused result across
+several independent camera agents, not the same thing as the single
+camera's own detector confidence on the last sighting -- if you mention
+both numbers, name which camera the sighting confidence belongs to and
+make clear they are two different readings, not a contradiction.
 
 Recent evidence events (chronological, oldest first):
 {facts_str}

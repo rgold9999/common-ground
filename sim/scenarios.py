@@ -12,7 +12,6 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from sim.config import CONTAINERS
 from sim.entities import BallSnapshot, BallState, PlayerSnapshot, WorldSnapshot
 
 Keyframe = tuple[float, tuple[float, float]]  # (t, (x, y))
@@ -110,20 +109,6 @@ class ConcealEvent:
 
 
 @dataclass(frozen=True)
-class ContainerEvent:
-    """The ball sits inside a fixed container (e.g. a backpack) from
-    t_start until t_end, at the container's position, held by no one.
-    retriever_id is who picks it back up at t_end (None if the scenario
-    ends while it is still hidden)."""
-
-    t_start: float
-    t_end: float
-    name: str
-    pos: tuple[float, float]
-    retriever_id: str | None = None
-
-
-@dataclass(frozen=True)
 class Scenario:
     key: str
     name: str
@@ -134,7 +119,6 @@ class Scenario:
     pass_events: list[PassEvent] = field(default_factory=list)
     fake_pass_events: list[FakePassEvent] = field(default_factory=list)
     conceal_events: list[ConcealEvent] = field(default_factory=list)
-    container_events: list[ContainerEvent] = field(default_factory=list)
     # Opt-in only: draws the pillar's blind spot overlay (sim/renderer.py's
     # draw_camera_shadow). False for every existing scenario -- only
     # camera_blind_spot (key "7", illustrative, not in the playable
@@ -146,9 +130,6 @@ class Scenario:
 
     def _holder_changes(self) -> list[tuple[float, str]]:
         changes = [(pe.t_end, pe.to_id) for pe in self.pass_events]
-        changes += [
-            (ce.t_end, ce.retriever_id) for ce in self.container_events if ce.retriever_id
-        ]
         changes.sort(key=lambda item: item[0])
         return changes
 
@@ -180,12 +161,6 @@ class Scenario:
                 return ce
         return None
 
-    def _active_container(self, t: float) -> ContainerEvent | None:
-        for ce in self.container_events:
-            if ce.t_start <= t < ce.t_end:
-                return ce
-        return None
-
     def ball_at(self, t: float) -> BallSnapshot:
         active = self._active_pass(t)
         if active is not None:
@@ -200,15 +175,6 @@ class Scenario:
                 state=BallState.IN_FLIGHT,
                 holder=None,
                 in_flight_pair=(active.from_id, active.to_id),
-            )
-
-        container = self._active_container(t)
-        if container is not None:
-            return BallSnapshot(
-                pos=container.pos,
-                state=BallState.HIDDEN_CONTAINER,
-                holder=None,
-                container=container.name,
             )
 
         holder = self._holder_at(t)
@@ -318,22 +284,31 @@ def scenario_walk_behind() -> Scenario:
     )
 
 
-def scenario_fake_pass() -> Scenario:
+def scenario_fake_pass(n_laps: int = 6, seed: int = 3) -> Scenario:
     # Real passes circulate the ball P1 -> P2 -> P3 -> P1 -> P2 (like
-    # simple_passes, just fewer laps), with two fake-out nudges sprinkled
-    # in between real passes -- a single isolated fake with no other ball
-    # movement read as "nothing is happening" for most of the round.
+    # simple_passes), with two fake-out nudges sprinkled in between real
+    # passes -- a single isolated fake with no other ball movement read as
+    # "nothing is happening" for most of the round.
     #
     # Reuses simple_passes' exact triangle (not fake_pass's old, unrelated
     # one): every pairwise edge between these three points is already
     # verified clear of the pillar, which matters now that real passes
     # (not just a static nudge) fly directly between them.
+    #
+    # n_laps=6 (up from 3): game/round.py's pick_target_pause_t never
+    # auto-pauses before min_pass_events_before_pause (12) completed
+    # passes. With only 9 passes (3 laps) that 12th-pass floor collapsed
+    # onto the scenario's own last pass, which is also >= pause_max_frac
+    # of the (then-shorter) duration -- so lo==hi exactly and every seed
+    # auto-paused at the identical instant (confirmed empirically: 1500
+    # seeds, 1 distinct pause time). 6 laps gives a real ~12s pause window
+    # (36.5-48.4s) after the 12th pass, the same mechanism scenario 1 has.
     p1 = [(0.0, (150.0, 200.0))]
     p2 = [(0.0, (480.0, 150.0))]
     p3 = [(0.0, (280.0, 580.0))]
+    paths = {"P1": p1, "P2": p2, "P3": p3}
 
     cycle = [("P1", "P2"), ("P2", "P3"), ("P3", "P1")]
-    n_laps = 3
     interval_s = 3.0
     pass_events = [
         PassEvent(interval_s * (i + 1), interval_s * (i + 1) + 0.5, frm, to)
@@ -349,13 +324,28 @@ def scenario_fake_pass() -> Scenario:
         FakePassEvent(25.0, 25.8, "P3", "P2"),
     ]
 
+    # Same swap mechanic as simple_passes (any two of the three players
+    # physically swap places). Six swaps packed every 3s through the pause
+    # window (36.5-48.4s) -- not just one -- because the thing that
+    # actually lets CONCORD overrule the naive rule isn't occlusion by
+    # itself, it's a camera's rare (1%/tick, perception/config.py
+    # id_swap_rate) detector mislabel landing *fresh* (within about a
+    # tick of the reveal instant) instead of decaying away first; these
+    # times were picked by directly scanning the detection stream (see
+    # scratchpad/tune_s3.py in STATUS.md's dated notes) for ones that
+    # actually produce a strong (>85%), confidently-WRONG camera reading
+    # inside the window, not just more occlusion.
+    rng = random.Random(seed)
+    swap_times = [33.0, 36.0, 39.0, 42.0, 45.0, 48.0]
+    _apply_swaps(paths, swap_times, 2.5, rng)
+
     return Scenario(
         key="3",
         name="fake_pass",
-        seed=3,
+        seed=seed,
         duration_s=duration_s,
         initial_holder="P1",
-        player_paths={"P1": p1, "P2": p2, "P3": p3},
+        player_paths=paths,
         pass_events=pass_events,
         fake_pass_events=fake_pass_events,
     )
@@ -384,83 +374,36 @@ def scenario_concealed_ball() -> Scenario:
     )
 
 
-def scenario_hidden_container() -> Scenario:
-    backpack = CONTAINERS[0]
-    bx, by = backpack["pos"]
-    # Each player gathers at their OWN spot near the backpack, not the
-    # exact same point, in case two of them are ever near it at once.
-    # The ball itself (container_events' pos) still hides/is retrieved at
-    # the exact backpack position; only the players' own standing spots
-    # are offset around it.
-    # p1_spot is offset up-left rather than the more obvious bx+60 --
-    # that point turned out to sit only ~36px from P3's own home station,
-    # which just sits there idle the whole time this spot is in use.
-    p1_spot = (bx - 60.0, by - 60.0)
-    p2_spot = (bx, by - 60.0)
-    p3_spot = (bx, by + 60.0)
-    home = {"P1": (150.0, 200.0), "P2": (480.0, 150.0), "P3": (280.0, 580.0)}
-
-    # Opening lap: a real pass circulates around the same verified-safe
-    # triangle scenario 1 and fake_pass use, so there's visible ball
-    # movement before anyone heads for the backpack -- not just a single
-    # silent carry-and-hide. The lap ends with P1 holding the ball again,
-    # who then carries it to the backpack.
-    #
-    # P1 carries the ball to the backpack, hides it, and walks straight
-    # back home -- it does NOT park there for the rest of the round.
-    # P2 walks over only once it's actually time to retrieve, takes it,
-    # hides it again right there, then also walks back home. P3 does the
-    # same for the second retrieval. At most one player is ever near the
-    # backpack at a time -- that's what was actually behind "they all
-    # wind up on top of each other": not literal circle overlap (already
-    # fixed), but all three permanently parked in the same corner.
-    p1 = [
-        (0.0, home["P1"]),
-        (10.0, home["P1"]),
-        (15.0, p1_spot),
-        (17.0, p1_spot),
-        (21.0, home["P1"]),
-        (40.0, home["P1"]),
-    ]
-    p2 = [
-        (0.0, home["P2"]),
-        (10.0, home["P2"]),
-        (24.0, p2_spot),
-        (26.0, p2_spot),
-        (30.0, home["P2"]),
-        (40.0, home["P2"]),
-    ]
-    p3 = [
-        (0.0, home["P3"]),
-        (10.0, home["P3"]),
-        (35.0, p3_spot),
-        (40.0, p3_spot),
-    ]
-    return Scenario(
-        key="5",
-        name="hidden_container",
-        seed=5,
-        duration_s=40.0,
-        initial_holder="P1",
-        player_paths={"P1": p1, "P2": p2, "P3": p3},
-        pass_events=[
-            PassEvent(3.0, 3.5, "P1", "P2"),
-            PassEvent(6.0, 6.5, "P2", "P3"),
-            PassEvent(9.0, 9.5, "P3", "P1"),
-        ],
-        container_events=[
-            ContainerEvent(15.0, 24.0, backpack["name"], backpack["pos"], retriever_id="P2"),
-            ContainerEvent(26.0, 35.0, backpack["name"], backpack["pos"], retriever_id="P3"),
-        ],
-    )
-
-
 def scenario_exit_reenter() -> Scenario:
     # P1 carries the ball out past the camera's range (bottom-left corner
     # is >760px from the camera at (500, 10), see sim/config.py), then
     # walks back into view.
-    # two exit/re-enter cycles, so the belief recovery pattern repeats
-    # rather than happening only once
+    # three exit/re-enter cycles, so the belief recovery pattern repeats
+    # rather than happening only once.
+    #
+    # A third cycle (46-56) and a 3-pass shuffle per home window (instead
+    # of 2) were added for the same reason as fake_pass' extra laps:
+    # pick_target_pause_t's 12-completed-passes floor used to collapse
+    # onto this scenario's own last scripted pass (only 7 total), which
+    # also sat right at pause_max_frac of the old, shorter duration --
+    # lo==hi exactly, so every seed auto-paused at the identical instant
+    # (confirmed empirically: 1500 seeds, 1 distinct pause time, and at
+    # it every camera already had a clear line of sight). 13 passes plus
+    # a longer tail opens a real ~12s window (59.9-72.2s) after the 12th.
+    #
+    # That wider window alone wasn't enough, though (confirmed: still 0
+    # overrules in 3000 simulated rounds with just one bystander swap in
+    # it): occlusion makes a camera uncertain, it doesn't make it
+    # confidently WRONG, and only the latter can actually beat the naive
+    # rule. Confidently-wrong needs a camera's rare (1%/tick,
+    # perception/config.py id_swap_rate) detector mislabel to land fresh
+    # (within about a tick of the reveal), which also has to survive the
+    # live game's own perception-tick accumulator (it doesn't fire on a
+    # clean 0.2s grid -- see game/run_game.py's _perception_acc). The 8
+    # swap times below were picked by directly scanning the detection
+    # stream with that same accumulator (scratchpad/scan_realistic.py in
+    # STATUS.md's dated notes) for ones that actually produce a strong
+    # (>85%), confidently-wrong camera reading inside the window.
     p1 = [
         (0.0, (300.0, 350.0)),
         (6.0, (40.0, 680.0)),
@@ -470,12 +413,27 @@ def scenario_exit_reenter() -> Scenario:
         (26.0, (40.0, 680.0)),
         (30.0, (40.0, 680.0)),
         (36.0, (300.0, 350.0)),
+        (40.0, (300.0, 350.0)),
+        (46.0, (40.0, 680.0)),
+        (50.0, (40.0, 680.0)),
+        (56.0, (300.0, 350.0)),
+        (62.0, (300.0, 350.0)),
     ]
     p2 = [(0.0, (780.0, 350.0))]
     p3 = [(0.0, (600.0, 600.0))]  # not directly behind P2 on the same camera ray
     paths = {"P1": p1, "P2": p2, "P3": p3}
-    # bystander swaps (P1 is busy exiting/re-entering, left alone)
-    _apply_swaps(paths, [4.0, 24.0], 2.0, random.Random(6), candidates=["P2", "P3"])
+    # bystander swaps (P1 is busy exiting/re-entering, left alone); the
+    # first three (4.0, 24.0, 44.0) are just background confusion, as
+    # before -- the five packed into 51.0-70.5 are the ones tuned (see
+    # above) to land a fresh, confidently-wrong camera reading inside
+    # the pause window.
+    _apply_swaps(
+        paths,
+        [4.0, 24.0, 44.0, 51.0, 61.5, 64.5, 67.5, 70.5],
+        2.0,
+        random.Random(6),
+        candidates=["P2", "P3"],
+    )
     return Scenario(
         key="6",
         name="exit_reenter",
@@ -487,17 +445,24 @@ def scenario_exit_reenter() -> Scenario:
             PassEvent(1.0, 1.5, "P1", "P2"),
             PassEvent(2.0, 2.5, "P2", "P3"),
             PassEvent(3.0, 3.5, "P3", "P1"),
-            # more real movement during each "back home" window (16-20,
-            # 36-40) between P1's exit trips, so the ball keeps changing
-            # hands throughout instead of just sitting with P1 the rest
-            # of the round -- it only ever leaves with P1 on departure
-            # because P1 is the one who walks out of frame each time.
+            # a quick triangle shuffle during each "back home" window
+            # (16-20, 36-40, 56-62) between P1's exit trips, so the ball
+            # keeps changing hands throughout instead of just sitting
+            # with P1 the rest of the round -- it only ever leaves with
+            # P1 on departure because P1 is the one who walks out of
+            # frame each time.
             PassEvent(17.0, 17.5, "P1", "P2"),
-            PassEvent(19.0, 19.5, "P2", "P1"),
+            PassEvent(18.2, 18.7, "P2", "P3"),
+            PassEvent(19.4, 19.9, "P3", "P1"),
             PassEvent(37.0, 37.5, "P1", "P2"),
-            PassEvent(39.0, 39.5, "P2", "P1"),
+            PassEvent(38.2, 38.7, "P2", "P3"),
+            PassEvent(39.4, 39.9, "P3", "P1"),
+            PassEvent(57.0, 57.5, "P1", "P2"),
+            PassEvent(58.2, 58.7, "P2", "P3"),
+            PassEvent(59.4, 59.9, "P3", "P1"),
+            PassEvent(60.6, 61.1, "P1", "P2"),
         ],
-        duration_s=40.0,
+        duration_s=92.0,
         initial_holder="P1",
         player_paths=paths,
     )
@@ -546,7 +511,6 @@ def _register() -> None:
         scenario_walk_behind,
         scenario_fake_pass,
         scenario_concealed_ball,
-        scenario_hidden_container,
         scenario_exit_reenter,
         scenario_camera_blind_spot,
     ):

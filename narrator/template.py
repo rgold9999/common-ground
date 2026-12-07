@@ -15,6 +15,17 @@ HIGH_ENTROPY_BITS = 1.0  # ~ equivalent to real uncertainty among 2+ states
 RECENT_SIGHTING_S = 0.5  # ~2 perception ticks; within this, treat as "just confirmed"
 
 
+def _camera_label(source: str | None) -> str:
+    """"cam1" (one of several real agents, matching the labels already on
+    screen in the belief panel/reveal banner) when known; "The camera"
+    only for the single-fixed-camera dev viewer (source "cam0") or a
+    hand-built query with no source at all, where naming a single
+    internal id would be more confusing, not less."""
+    if source and source != "cam0":
+        return source[0].upper() + source[1:]
+    return "The camera"
+
+
 def _who(q: BeliefQuery) -> str:
     """Bare "X at Y% confidence" is exactly what the belief panel's bars
     already show -- restating only that number gives the narration zero
@@ -41,12 +52,22 @@ def _who(q: BeliefQuery) -> str:
     if q.last_seen_holder == q.top_holder:
         if gap <= RECENT_SIGHTING_S:
             # "confirmed just now" alone just repeats what a high top_prob
-            # already implies -- cite the raw detector reading instead,
-            # which is a different number than top_prob (sensor confidence,
-            # not the computed posterior) and isn't shown anywhere else.
+            # already implies -- cite the raw detector reading too: right
+            # after a fresh direct sighting (belief/model.py now collapses
+            # onto the event's own "conf", not a fixed constant) the two
+            # numbers usually match for a single agent's own query. For a
+            # fused/CONCORD query they can differ a lot (top_prob reflects
+            # all 3 agents reconciled; this is one agent's own instantaneous
+            # reading) -- naming which camera it came from, and marking the
+            # reading as "its own", keeps the two numbers from reading as a
+            # contradiction.
+            camera = _camera_label(q.last_seen_source)
             if q.last_seen_conf is not None:
-                return f"{base} The camera has {q.last_seen_holder} in view right now, detector confidence {q.last_seen_conf:.0%}."
-            return f"{base} The camera has {q.last_seen_holder} in view right now."
+                return (
+                    f"{base} {camera} currently has {q.last_seen_holder} in view "
+                    f"(its own detector confidence: {q.last_seen_conf:.0%})."
+                )
+            return f"{base} {camera} currently has {q.last_seen_holder} in view."
         return f"{base} Last directly seen with {q.last_seen_holder} {gap:.1f}s ago; nothing since suggests a handoff."
     if q.last_seen_holder:
         return (

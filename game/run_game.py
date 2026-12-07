@@ -6,7 +6,7 @@ compared guesser -- see STATUS.md.
 
 Controls:
   during playback   space=pause  return=ask now  f=cycle playback speed
-                     1-4=jump to that scenario now  esc=quit
+                     1-3=jump to that scenario now  esc=quit
   at the question    1/2/3=guess that player, u=guess unknown
   at the reveal      space=next round (same scenario-selection keys work
                       here too, to pick what the next round plays)
@@ -28,12 +28,18 @@ from pathlib import Path
 
 import pygame
 
-from sim.config import FPS, MULTI_CAMERA_FOV_DEG, MULTI_CAMERA_RANGE, MULTI_CAMERAS, ROOM_W
+from sim.config import (
+    AGENT_CAMERA_COLORS,
+    FPS,
+    MULTI_CAMERA_FOV_DEG,
+    MULTI_CAMERA_RANGE,
+    MULTI_CAMERAS,
+    ROOM_W,
+)
 from sim.entities import BallState, Camera
 from sim.renderer import (
     draw_ball,
     draw_belief_panel,
-    draw_containers,
     draw_detection_rings,
     draw_floor_grid,
     draw_legend,
@@ -60,14 +66,14 @@ from game.renderer import (
     LEGEND_Y,
     SIDEBAR_X,
     draw_claims_panel,
-    draw_custody_timeline,
+    draw_multi_custody_timelines,
     draw_question_prompt,
     draw_reveal_banner,
     draw_scoreboard,
     draw_thinking_banner,
 )
+from game.guessers import hybrid_guess
 from game.round import (
-    BACKPACK,
     PLAYABLE_SCENARIO_KEYS,
     ground_truth_label,
     guess_all,
@@ -82,29 +88,18 @@ GUESS_KEYS = {
     pygame.K_2: "P2",
     pygame.K_3: "P3",
     pygame.K_u: UNKNOWN,
-    pygame.K_b: BACKPACK,
 }
-# Game-facing keys 1-4 map to the 4 playable scenarios in order (not
-# necessarily scenario "1".."4" -- see PLAYABLE_SCENARIO_KEYS). The on-screen
+# Game-facing keys 1-3 map to the 3 playable scenarios in order (not
+# necessarily scenario "1".."3" -- see PLAYABLE_SCENARIO_KEYS). The on-screen
 # hint always shows the scenario's name too, so this never needs memorizing.
 SCENARIO_KEYS = {
     pygame.K_1: PLAYABLE_SCENARIO_KEYS[0],
     pygame.K_2: PLAYABLE_SCENARIO_KEYS[1],
     pygame.K_3: PLAYABLE_SCENARIO_KEYS[2],
-    pygame.K_4: PLAYABLE_SCENARIO_KEYS[3],
 }
 SPEED_LEVELS = [1.0, 2.0, 4.0, 8.0, 16.0]
 
 PLAYING, QUESTION, THINKING, REVEAL = "playing", "question", "thinking", "reveal"
-
-# Pale/washed-out so each agent's cone reads as distinct from the other
-# two AND from PLAYER_COLORS (P1 red, P2 blue, P3 green) -- a cone in a
-# player's own identity color would misread as "that player's camera".
-AGENT_CAMERA_COLORS = [
-    (255, 255, 255),  # cam1
-    (170, 170, 255),  # cam2
-    (255, 200, 140),  # cam3
-]
 
 
 def _build_agent_cameras() -> list[Camera]:
@@ -234,6 +229,14 @@ class GameSession:
         self.event_logs: list[list[dict]] = [[] for _ in MULTI_CAMERAS]
         self.event_log: list[dict] = []  # merged consensus log -- see merge_consensus_tick
         self.belief_history: list[tuple[float, str, float]] = []
+        # One history per agent too (not just the fused one above) -- lets
+        # the per-camera chain-of-custody rows show each agent's own
+        # "assumed" stretches using that agent's own running guess, not
+        # the fused one (which would silently borrow confidence from the
+        # other two cameras for a row that's supposed to be just this one).
+        self.per_agent_belief_history: list[list[tuple[float, str, float]]] = [
+            [] for _ in MULTI_CAMERAS
+        ]
         self._perception_acc = 0.0
         self._consensus_last_holder: str | None = None
 
@@ -243,6 +246,7 @@ class GameSession:
         self.audience_guess: str | None = None
         self.automated_guesses: dict | None = None
         self.per_agent_queries: list | None = None
+        self.per_agent_narrations: list | None = None
         self.actual_pause_t: float | None = None
         self.ground_truth_holder: str | None = None
         self.pending_question = False
@@ -289,7 +293,10 @@ class GameSession:
             for belief in self.beliefs:
                 belief.step(self.t)
 
-        fused = fuse_beliefs([b.query() for b in self.beliefs])
+        queries = [b.query() for b in self.beliefs]
+        for i, q in enumerate(queries):
+            self.per_agent_belief_history[i].append((self.t, q.top_holder, q.top_prob))
+        fused = fuse_beliefs(queries)
         self.belief_history.append((self.t, fused.top_holder, fused.top_prob))
 
         should_pause = self.pending_question or self.t >= self.target_pause_t
@@ -311,6 +318,16 @@ class GameSession:
 
     def resolve_guesses(self) -> None:
         self.per_agent_queries = [b.query() for b in self.beliefs]
+        # Each camera is now a complete camera -> belief -> LLM stack in its
+        # own right, not just a probability distribution: it narrates its
+        # own (partial, possibly wrong) view before CONCORD ever reconciles
+        # anything. Reuses hybrid_guess() unchanged -- it already works on
+        # any BeliefQuery, fused or not -- so this is the same tested
+        # narration path a single agent would get, just called per camera.
+        # Purely illustrative: never scored, never fed back into CONCORD.
+        self.per_agent_narrations = [
+            hybrid_guess("Who has the ball?", q, self.narrator) for q in self.per_agent_queries
+        ]
         fused_query = fuse_beliefs(self.per_agent_queries)
         self.automated_guesses = guess_all(fused_query, self.narrator)
         all_guesses = {"audience": self.audience_guess, **{
@@ -338,8 +355,8 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
     guess_text: dict[str, str] = {"audience": session.audience_guess or "?"}
     correctness: dict[str, bool | None] = {}
     if session.state == THINKING:
-        guess_text.update({"belief_alone": "...", "hybrid": "thinking..."})
-        correctness = {k: None for k in ["audience", "belief_alone", "hybrid"]}
+        guess_text.update({"hybrid": "thinking..."})
+        correctness = {k: None for k in ["audience", "hybrid"]}
     elif session.state == REVEAL and session.automated_guesses:
         gt = session.ground_truth_holder
         for k, v in session.automated_guesses.items():
@@ -348,15 +365,15 @@ def _claims_display(session: GameSession) -> tuple[dict, dict]:
         for k, v in session.automated_guesses.items():
             correctness[k] = guess_is_correct(v["guess"], gt)
     else:
-        guess_text.update({"belief_alone": "?", "hybrid": "?"})
-        correctness = {k: None for k in ["audience", "belief_alone", "hybrid"]}
+        guess_text.update({"hybrid": "?"})
+        correctness = {k: None for k in ["audience", "hybrid"]}
     return guess_text, correctness
 
 
 def main() -> int:
     pygame.init()
     screen = pygame.display.set_mode((GAME_WINDOW_W, GAME_WINDOW_H))
-    pygame.display.set_caption("worldstate: the game (M5)")
+    pygame.display.set_caption("Common Ground: the game (M5)")
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("menlo,consolas,monospace", 16)
     big_font = pygame.font.SysFont("menlo,consolas,monospace", 26, bold=True)
@@ -432,8 +449,9 @@ def main() -> int:
         draw_room(screen)
         draw_floor_grid(screen)
         draw_occluders(screen, font)
-        draw_containers(screen, font)
-        draw_multi_camera_cones(screen, session.cameras, AGENT_CAMERA_COLORS)
+        draw_multi_camera_cones(
+            screen, session.cameras, AGENT_CAMERA_COLORS, font=font, labels=["1", "2", "3"]
+        )
         draw_players(screen, snap, font)
         if should_show_ball(session.state, session.ball_detected):
             draw_ball(screen, snap)
@@ -452,7 +470,8 @@ def main() -> int:
         agent_queries = [b.query() for b in session.beliefs]
         fused_query = fuse_beliefs(agent_queries)
         agent_summaries = [
-            (cam["name"], q.top_holder, q.top_prob) for cam, q in zip(MULTI_CAMERAS, agent_queries)
+            (cam["name"], q.top_holder, q.top_prob, color)
+            for cam, q, color in zip(MULTI_CAMERAS, agent_queries, AGENT_CAMERA_COLORS)
         ]
         draw_belief_panel(
             screen,
@@ -466,10 +485,30 @@ def main() -> int:
             reveal=session.state in (THINKING, REVEAL),
             agent_summaries=agent_summaries,
         )
-        segments = build_custody_segments_with_assumptions(
-            session.event_log, session.belief_history, session.t
+        cam_labels = [cam["name"] for cam in MULTI_CAMERAS]
+        per_cam_segments = [
+            build_custody_segments_with_assumptions(
+                session.event_logs[i], session.per_agent_belief_history[i], session.t
+            )
+            for i in range(len(MULTI_CAMERAS))
+        ]
+        # Scaled to the round's own pause point, not the scenario's full
+        # duration -- a round almost always pauses well before the
+        # scenario would otherwise end (pause_max_frac=0.85, or earlier
+        # still on a manual "ask now"), so scaling to duration_s left a
+        # misleadingly long gray "unreached" tail on every bar, every
+        # round, that read as "unknown" rather than "nothing happened
+        # here yet because play stopped first". actual_pause_t (set once
+        # the round leaves PLAYING) is the real achieved endpoint;
+        # target_pause_t (set at round start, never moves) is the planned
+        # one, used only until the round actually pauses, so the bar
+        # doesn't jitter every tick while playing.
+        custody_duration = (
+            session.actual_pause_t if session.actual_pause_t is not None else session.target_pause_t
         )
-        draw_custody_timeline(screen, font, segments, session.scenario.duration_s)
+        draw_multi_custody_timelines(
+            screen, font, per_cam_segments, cam_labels, AGENT_CAMERA_COLORS, custody_duration
+        )
         draw_scoreboard(screen, font, scoreboard.summary())
 
         # claims panel only once there's something to claim
@@ -480,7 +519,7 @@ def main() -> int:
         if session.state == PLAYING:
             hint = font.render(
                 f"[{session.scenario.key}] {session.scenario.name}  speed={SPEED_LEVELS[speed_idx]:.0f}x"
-                f"{'  [PAUSED]' if paused else ''}   return=ask now   1-4=jump to scenario",
+                f"{'  [PAUSED]' if paused else ''}   return=ask now   1-3=jump to scenario",
                 True,
                 (200, 200, 200),
             )
@@ -496,7 +535,17 @@ def main() -> int:
             hybrid_explanation = (
                 session.automated_guesses["hybrid"]["detail"] if session.automated_guesses else None
             )
-            draw_reveal_banner(screen, font, big_font, session.ground_truth_holder, hybrid_explanation)
+            agent_narrations = None
+            if session.per_agent_narrations:
+                agent_narrations = [
+                    (cam["name"], n["detail"], color)
+                    for cam, n, color in zip(
+                        MULTI_CAMERAS, session.per_agent_narrations, AGENT_CAMERA_COLORS
+                    )
+                ]
+            draw_reveal_banner(
+                screen, font, big_font, session.ground_truth_holder, hybrid_explanation, agent_narrations
+            )
 
         pygame.display.flip()
 

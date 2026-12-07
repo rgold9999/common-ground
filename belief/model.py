@@ -45,6 +45,12 @@ class BeliefQuery:
     # Carried through so the narrator can cite what the camera actually
     # measured, not just what the math concluded from it.
     last_seen_conf: float | None = None
+    # Which camera reported that last sighting (the event's own "source"
+    # field, e.g. "cam1") -- without this, a narration like "the camera
+    # has P1 in view" is ambiguous once there's more than one camera, and
+    # for a fused/CONCORD query it could even be a different camera than
+    # whichever one the headline confidence number is about.
+    last_seen_source: str | None = None
 
 
 class BeliefModel:
@@ -56,6 +62,7 @@ class BeliefModel:
         self.last_seen_holder: str | None = None
         self.last_seen_pos: tuple[float, float] | None = None
         self.last_seen_conf: float | None = None
+        self.last_seen_source: str | None = None
         self.known_player_pos: dict[str, tuple[float, float]] = {}
         self._evidence: list[dict] = []
 
@@ -124,14 +131,42 @@ class BeliefModel:
             self.last_seen_t = event["t"]
             self.last_seen_pos = pos
             self.last_seen_conf = event.get("conf")
+            self.last_seen_source = event.get("source")
             if holder:
                 self.last_seen_holder = holder
-                self.dist = self._collapsed(holder, self.config.collapse_confidence)
+                # The real per-event detector confidence (perception's own
+                # noise model -- varies per camera, per tick) drives the
+                # collapse, not a fixed constant: two cameras that both
+                # currently see the same holder should NOT necessarily
+                # land on the exact same probability, any more than two
+                # real cameras would. config.collapse_confidence is only
+                # the fallback for a caller that omits "conf" entirely
+                # (e.g. a hand-built event in a test).
+                confidence = event.get("conf")
+                if confidence is None:
+                    confidence = self.config.collapse_confidence
+                self.dist = self._collapsed(holder, confidence)
             else:
                 nearest = self._nearest_known_player(pos)
                 if nearest is not None:
                     self.last_seen_holder = nearest
-                    self.dist = self._collapsed(nearest, self.config.in_flight_confidence)
+                    # Same real-detector-confidence principle as the direct
+                    # sighting above, just scaled onto this read's own,
+                    # lower ceiling (in_flight_confidence < collapse_confidence,
+                    # since even a perfectly clear detection only tells us
+                    # the ball is near this player, not that they're the
+                    # thrower/receiver) -- so a noisier in-flight detection
+                    # still softens this collapse a bit instead of every
+                    # in-flight read landing on the exact same fixed 0.7.
+                    raw_conf = event.get("conf")
+                    if raw_conf is None:
+                        confidence = self.config.in_flight_confidence
+                    else:
+                        confidence = self.config.in_flight_confidence * (
+                            raw_conf / self.config.collapse_confidence
+                        )
+                        confidence = max(0.0, min(1.0, confidence))
+                    self.dist = self._collapsed(nearest, confidence)
         # person_left_view / ball_lost: no direct distribution change here;
         # the last known position/holder is kept and step() does the leaking.
 
@@ -153,4 +188,5 @@ class BeliefModel:
             last_seen_pos=self.last_seen_pos,
             evidence=list(self._evidence),
             last_seen_conf=self.last_seen_conf,
+            last_seen_source=self.last_seen_source,
         )

@@ -27,7 +27,6 @@ def _snapshot_record(snap: WorldSnapshot) -> dict:
             "pos": list(snap.ball.pos),
             "state": snap.ball.state.value,
             "holder": snap.ball.holder,
-            "container": snap.ball.container,
         },
     }
 

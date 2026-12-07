@@ -71,7 +71,7 @@ def test_template_who_explains_a_sustained_holder_not_just_the_number():
 def test_template_who_flags_just_confirmed_sightings_differently():
     q = _query(t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2")
     text = template.answer("who", q, [])
-    assert "in view right now" in text
+    assert "in view" in text
     assert "s ago" not in text
 
 
@@ -80,9 +80,33 @@ def test_template_who_cites_raw_detector_confidence_when_confirmed_now():
     # top_prob (the computed posterior) and isn't shown anywhere else in
     # the UI -- this is the genuinely new information the narration adds
     # over the belief panel's own bars, not just a restated probability.
+    # "its own" marks it explicitly as that one camera's reading, not the
+    # certified/fused number -- the two can differ a lot once there are
+    # several independent cameras, which used to read as a contradiction.
     q = _query(t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2", last_seen_conf=0.95)
     text = template.answer("who", q, [])
-    assert "detector confidence 95%" in text
+    assert "its own detector confidence: 95%" in text
+
+
+def test_template_who_names_the_source_camera_when_known():
+    # "The camera" (singular, unnamed) is only right for the single-fixed-
+    # camera dev viewer; once a query carries a real source id, naming it
+    # is what actually resolves "which camera?" for a multi-agent round.
+    q = _query(
+        t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2",
+        last_seen_conf=0.9, last_seen_source="cam2",
+    )
+    text = template.answer("who", q, [])
+    assert "Cam2 currently has P2 in view" in text
+
+
+def test_template_who_falls_back_to_the_camera_for_the_default_single_cam_source():
+    q = _query(
+        t=9.7, last_seen_t=9.6, last_seen_holder="P2", top_holder="P2",
+        last_seen_conf=0.9, last_seen_source="cam0",
+    )
+    text = template.answer("who", q, [])
+    assert "The camera currently has P2 in view" in text
 
 
 def test_template_who_explains_a_handoff_when_belief_disagrees_with_last_sighting():

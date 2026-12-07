@@ -26,7 +26,6 @@ def test_legend_rows_fit_their_panel():
     # sim/renderer.py draw_legend: panel_w=280, rows start at x0+32 or
     # x0+54 (the ring-color row, indented past two small ring icons)
     panel_w = 280
-    assert _fits("backpack (prop)", panel_w - 32 - 8)
     assert _fits("pillar (blocks camera)", panel_w - 32 - 8)
     assert _fits("seen / not seen now", panel_w - 54 - 8)
 
@@ -42,17 +41,26 @@ def test_belief_panel_subtitle_and_title_fit():
     # to UNK in these lines specifically because the full word doesn't fit
     # (a real pre-existing overflow this test now guards against)
     assert _fits("guess: UNK (0.60)  H=1.10", avail)
-    # multi-agent layout (agent_summaries): one line per agent, plus the
-    # "certified" line below the divider
-    assert _fits("cam1 → UNK (0.33)", avail)
+    # the "before/after CONCORD" headers sit at the same x0+8 as the
+    # subtitle -- "reconciled" is the longer of the two possible headers
+    assert _fits("before CONCORD (cam+LLM)", avail)
+    assert _fits("after CONCORD (reconciled)", avail)
     assert _fits("cert: UNK (0.60)  H=1.10", avail)
+    # multi-agent layout (agent_summaries): one line per agent, indented
+    # past a small color swatch (text starts at x0+20, not x0+8)
+    assert _fits("cam1 → UNK (0.33)", panel_w - 20 - 8)
 
 
-def test_custody_caption_fits_the_bar_width():
-    # game/renderer.py draw_custody_timeline: bar_w = PANEL_W = 300,
-    # caption starts flush at x0 (no left padding)
-    bar_w = 300
-    assert _fits("seen, assumed, unknown", bar_w)
+def test_custody_rows_fit_their_panel():
+    # game/renderer.py draw_multi_custody_timelines: PANEL_W=300, header
+    # at x0 (no padding); each row's "camN" label sits after a small
+    # color swatch (text starts at x0+13), before the bar at x0+CUSTODY_LABEL_W
+    panel_w = 300
+    assert _fits("chain of custody (per camera)", panel_w)
+    assert _fits("seen, assumed, unknown", panel_w)
+    custody_label_w = 56
+    for name in ("cam1", "cam2", "cam3"):
+        assert _fits(name, custody_label_w - 13 - 3)
 
 
 def test_claims_panel_subtitle_and_rows_fit():
@@ -62,10 +70,9 @@ def test_claims_panel_subtitle_and_rows_fit():
     assert _fits("guesses this round:", panel_w - 16)
     for label in (
         "audience",
-        "video analytics (cam+math)",
-        "embodied AI (cam+math+LLM)",
+        "embodied AI (3 cams + LLM)",
     ):
         assert _fits(label, panel_w - 16)
-    for guess in ("UNKNOWN", "BACKPACK", "P1", "P2", "P3"):
+    for guess in ("UNKNOWN", "P1", "P2", "P3"):
         for suffix in (" (correct)", " (wrong)"):
             assert _fits(f"→ {guess}{suffix}", panel_w - 28)

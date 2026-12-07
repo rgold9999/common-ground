@@ -22,7 +22,7 @@ pygame.font.init()
 
 from sim.config import ROOM_BG_COLOR, ROOM_H, ROOM_W
 from sim.renderer import draw_room
-from game.renderer import GAME_WINDOW_W, _wrap_to_lines, draw_reveal_banner
+from game.renderer import GAME_WINDOW_W, _first_clause, _wrap_to_lines, draw_reveal_banner
 
 FONT = pygame.font.SysFont("menlo,consolas,monospace", 16)
 BIG_FONT = pygame.font.SysFont("menlo,consolas,monospace", 28)
@@ -54,6 +54,44 @@ def test_wrap_to_lines_truncates_with_ellipsis_when_it_does_not_fit():
 
 def test_wrap_to_lines_handles_empty_text():
     assert _wrap_to_lines(FONT, "", max_w=300, max_lines=2) == []
+
+
+def test_first_clause_returns_the_first_sentence():
+    # the per-camera reveal-banner lines get one short clause each, not
+    # the full multi-sentence explanation the certified result gets below
+    text = "P2 most likely has the ball, at 74% confidence. The camera has P2 in view right now."
+    assert _first_clause(text, FONT, max_w=1000) == "P2 most likely has the ball, at 74% confidence"
+
+
+def test_first_clause_ellipsizes_when_even_the_first_sentence_is_too_wide():
+    text = "UNKNOWN right now, nobody is confidently holding the ball at all. More text after."
+    clause = _first_clause(text, FONT, max_w=200)
+    assert clause.endswith("...")
+    assert FONT.size(clause)[0] <= 200
+
+
+def test_reveal_banner_with_agent_narrations_smoke():
+    # 3 per-camera lines above the certified explanation -- each camera is
+    # now its own camera -> belief -> LLM stack narrating its own
+    # (possibly wrong) view, not just a number, before CONCORD reconciles
+    screen = pygame.Surface((GAME_WINDOW_W, 840))
+    draw_room(screen)
+    draw_reveal_banner(
+        screen,
+        FONT,
+        BIG_FONT,
+        "P1",
+        "P1 most likely has the ball, at 95% confidence.",
+        agent_narrations=[
+            ("cam1", "P1 most likely has the ball, at 95% confidence.", (255, 255, 255)),
+            ("cam2", "P1 most likely has the ball, at 95% confidence.", (170, 170, 255)),
+            ("cam3", "Unknown right now. Nobody is confidently holding the ball.", (255, 200, 140)),
+        ],
+    )
+    cx = ROOM_W // 2
+    # the banner grew to fit 3 extra lines, but must still land well short
+    # of mid-room -- same discipline as the explanation-only case above
+    assert screen.get_at((cx, ROOM_H // 2)) == (*ROOM_BG_COLOR, 255)
 
 
 def test_reveal_banner_without_explanation_is_unchanged_smoke():

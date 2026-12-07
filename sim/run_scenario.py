@@ -3,8 +3,12 @@
 Controls:
   space  pause / resume
   r      restart current scenario
-  1-6    choose scenario (simple_passes, walk_behind, fake_pass,
-         concealed_ball, hidden_container, exit_reenter)
+  1-4,6  choose scenario (simple_passes, walk_behind, fake_pass,
+         concealed_ball, exit_reenter -- "5", hidden_container/the
+         backpack, was dropped: it hid the ball at the ground-truth
+         level, so every camera agent lost it at the same instant no
+         matter where it was pointed, which defeated the point of
+         having several independently-occluded agents)
   7      camera_blind_spot -- illustrative only, not in the game's
          playable rotation: shows where the one fixed camera is and
          draws the pillar's blind spot on screen while a player pauses
@@ -33,7 +37,6 @@ from sim.renderer import (
     draw_belief_panel,
     draw_camera_cone,
     draw_camera_shadow,
-    draw_containers,
     draw_detection_rings,
     draw_hud,
     draw_occluders,
@@ -64,7 +67,7 @@ def _new_session(key: str):
 def main() -> int:
     pygame.init()
     screen = pygame.display.set_mode((ROOM_W, ROOM_H))
-    pygame.display.set_caption("worldstate: sim + perception (M1/M2)")
+    pygame.display.set_caption("Common Ground: sim + perception (M1/M2)")
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("menlo,consolas,monospace", 16)
 
@@ -104,7 +107,6 @@ def main() -> int:
                     pygame.K_2,
                     pygame.K_3,
                     pygame.K_4,
-                    pygame.K_5,
                     pygame.K_6,
                     pygame.K_7,
                 ):
@@ -113,7 +115,6 @@ def main() -> int:
                         pygame.K_2: "2",
                         pygame.K_3: "3",
                         pygame.K_4: "4",
-                        pygame.K_5: "5",
                         pygame.K_6: "6",
                         pygame.K_7: "7",
                     }[event.key]
@@ -157,7 +158,6 @@ def main() -> int:
 
         draw_room(screen)
         draw_occluders(screen, font)
-        draw_containers(screen, font)
         draw_camera_cone(screen)
         if world.scenario.show_camera_shadow:
             draw_camera_shadow(screen, font)

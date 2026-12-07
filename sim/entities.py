@@ -15,7 +15,6 @@ class BallState(Enum):
     HELD_VISIBLE = "held_visible"
     HELD_CONCEALED = "held_concealed"
     IN_FLIGHT = "in_flight"
-    HIDDEN_CONTAINER = "hidden_container"
 
 
 @dataclass(frozen=True)
@@ -28,8 +27,7 @@ class PlayerSnapshot:
 class BallSnapshot:
     pos: tuple[float, float]
     state: BallState
-    holder: str | None  # None while in flight or hidden in a container
-    container: str | None = None  # set when state is HIDDEN_CONTAINER
+    holder: str | None  # None while in flight
     # set during IN_FLIGHT: the (thrower, receiver) of the current pass, so
     # perception can treat their own bodies as unable to occlude their own
     # throw while still letting an uninvolved bystander block it

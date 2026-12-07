@@ -19,8 +19,6 @@ from sim.config import (
     CAMERA_FOV_DEG,
     CAMERA_POS,
     CAMERA_RANGE,
-    CONTAINER_COLOR,
-    CONTAINERS,
     OCCLUDER_COLOR,
     OCCLUDERS,
     PLAYER_COLORS,
@@ -56,33 +54,47 @@ def draw_floor_grid(screen: pygame.Surface) -> None:
 
 
 def draw_occluders(screen: pygame.Surface, font: pygame.font.Font) -> None:
+    """Drawn as round pillars (an ellipse inscribed in the occluder's
+    rect, plus a lighter highlight arc for a cylindrical look), even
+    though the occlusion math underneath (perception.geometry) still
+    uses the rect's own straight edges/corners -- a real round pillar's
+    silhouette from any single viewpoint is actually very close to its
+    bounding rect's edges, so this is a cosmetic-only change; nothing
+    about line_of_sight_clear or the occluder_shadow_polygon illustration
+    changes."""
     for occ in OCCLUDERS:
         x, y, w, h = occ["rect"]
-        pygame.draw.rect(screen, OCCLUDER_COLOR, (x, y, w, h))
+        rect = (x, y, w, h)
+        pygame.draw.ellipse(screen, OCCLUDER_COLOR, rect)
+        highlight = tuple(min(255, c + 35) for c in OCCLUDER_COLOR)
+        pygame.draw.ellipse(screen, highlight, (x + w * 0.18, y + h * 0.14, w * 0.5, h * 0.3))
+        pygame.draw.ellipse(screen, (45, 45, 52), rect, width=2)
         label = font.render(f"{occ['name']} (blocks the camera's view)", True, (200, 200, 200))
-        screen.blit(label, (x + w / 2 - label.get_width() / 2, y + h + 4))
-
-
-def draw_containers(screen: pygame.Surface, font: pygame.font.Font) -> None:
-    for c in CONTAINERS:
-        x, y = c["pos"]
-        size = c["size"]
-        rect = (int(x - size / 2), int(y - size / 2), size, size)
-        pygame.draw.rect(screen, CONTAINER_COLOR, rect, border_radius=4)
-        label = font.render(c["name"], True, (220, 220, 220))
-        screen.blit(label, (x - label.get_width() // 2, y + size / 2 + 2))
+        # pillar_2/pillar_3 sit near the room's left/right edges (that's
+        # the point -- they're each close to cam3/cam2), so a label
+        # centered on the rect like the original pillar's can run off the
+        # room entirely; clamp it to stay fully on screen instead.
+        label_x = x + w / 2 - label.get_width() / 2
+        label_x = max(4, min(label_x, ROOM_W - label.get_width() - 4))
+        screen.blit(label, (label_x, y + h + 4))
 
 
 def draw_camera_cone(
     screen: pygame.Surface,
     camera: Camera | None = None,
     color: tuple[int, int, int] = (255, 255, 255),
+    font: pygame.font.Font | None = None,
+    label: str | None = None,
 ) -> None:
-    """Draws one camera's FOV cone and a dot at its position. Defaults
-    to the single fixed sim.config camera (every pre-multi-agent call
-    site passes neither argument); the game passes one of
-    sim.config.MULTI_CAMERAS, in a distinct color per agent, via
-    draw_multi_camera_cones below."""
+    """Draws one camera's FOV cone and a small camera glyph at its
+    position, oriented toward facing_deg. Defaults to the single fixed
+    sim.config camera (every pre-multi-agent call site passes neither
+    argument); the game passes one of sim.config.MULTI_CAMERAS, in a
+    distinct color per agent, via draw_multi_camera_cones below.
+
+    label (e.g. "1"), drawn only when both font and label are given,
+    tags the glyph with a short number so it can be matched to that same
+    camera's row in the sidebar (chain-of-custody, belief panel)."""
     if camera is None:
         cx, cy = CAMERA_POS
         facing_deg, fov_deg, cam_range = CAMERA_FACING_DEG, CAMERA_FOV_DEG, CAMERA_RANGE
@@ -102,29 +114,97 @@ def draw_camera_cone(
     cone_surface = pygame.Surface((ROOM_W, ROOM_H), pygame.SRCALPHA)
     pygame.draw.polygon(cone_surface, (*color, 30), points)
     screen.blit(cone_surface, (0, 0))
-    pygame.draw.circle(screen, color, (int(cx), int(cy)), 6)
+    _draw_camera_glyph(screen, (cx, cy), facing_deg, color, font, label)
+
+
+def _draw_camera_glyph(
+    screen: pygame.Surface,
+    pos: tuple[float, float],
+    facing_deg: float,
+    color: tuple[int, int, int],
+    font: pygame.font.Font | None = None,
+    label: str | None = None,
+) -> None:
+    """A small top-down camera icon -- a dark body box with a colored
+    outline, plus a colored lens wedge pointing at facing_deg so the
+    viewing direction is readable at a glance, not just inferable from
+    the (much fainter) FOV cone. Replaces the old plain colored dot,
+    which gave no visual sense that this was a camera at all.
+
+    The optional number badge sits behind the body (opposite the lens),
+    so it never overlaps the wedge regardless of which way the camera
+    faces."""
+    cx, cy = pos
+    rad = math.radians(facing_deg)
+    fx, fy = math.cos(rad), math.sin(rad)  # forward unit vector
+    px, py = -fy, fx  # perpendicular (left) unit vector
+
+    body_half_w, body_half_l = 6.0, 5.0
+    body_pts = [
+        (cx - fx * body_half_l + px * body_half_w, cy - fy * body_half_l + py * body_half_w),
+        (cx - fx * body_half_l - px * body_half_w, cy - fy * body_half_l - py * body_half_w),
+        (cx + fx * body_half_l - px * body_half_w, cy + fy * body_half_l - py * body_half_w),
+        (cx + fx * body_half_l + px * body_half_w, cy + fy * body_half_l + py * body_half_w),
+    ]
+    pygame.draw.polygon(screen, (25, 25, 30), body_pts)
+    pygame.draw.polygon(screen, color, body_pts, width=2)
+
+    lens_len, lens_half_w = 11.0, 5.0
+    tip = (cx + fx * (body_half_l + lens_len), cy + fy * (body_half_l + lens_len))
+    base_l = (cx + fx * body_half_l + px * lens_half_w, cy + fy * body_half_l + py * lens_half_w)
+    base_r = (cx + fx * body_half_l - px * lens_half_w, cy + fy * body_half_l - py * lens_half_w)
+    pygame.draw.polygon(screen, color, [tip, base_l, base_r])
+    pygame.draw.circle(screen, (15, 15, 20), (int(tip[0]), int(tip[1])), 3)
+
+    if font is not None and label is not None:
+        badge_dist = body_half_l + 9.0
+        bx, by = cx - fx * badge_dist, cy - fy * badge_dist
+        # cam1 sits right on the top wall facing straight down, so
+        # "behind" (straight up) would place the badge off-window entirely;
+        # clamp to stay fully inside the room for every camera position.
+        badge_r = 8
+        bx = max(badge_r, min(bx, ROOM_W - badge_r))
+        by = max(badge_r, min(by, ROOM_H - badge_r))
+        pygame.draw.circle(screen, (20, 20, 24), (int(bx), int(by)), 8)
+        pygame.draw.circle(screen, color, (int(bx), int(by)), 8, width=1)
+        text = font.render(label, True, color)
+        screen.blit(text, (bx - text.get_width() / 2, by - text.get_height() / 2))
 
 
 def draw_multi_camera_cones(
-    screen: pygame.Surface, cameras: list[Camera], colors: list[tuple[int, int, int]]
+    screen: pygame.Surface,
+    cameras: list[Camera],
+    colors: list[tuple[int, int, int]],
+    font: pygame.font.Font | None = None,
+    labels: list[str] | None = None,
 ) -> None:
     """One draw_camera_cone call per independent agent, each in its own
     color, so a live audience can see at a glance that there are several
     distinct vantage points, not one -- the visual counterpart to
     belief/concord.py reconciling their separate beliefs."""
-    for camera, color in zip(cameras, colors):
-        draw_camera_cone(screen, camera, color)
+    labels = labels if labels is not None else [None] * len(cameras)
+    for camera, color, label in zip(cameras, colors, labels):
+        draw_camera_cone(screen, camera, color, font=font, label=label)
 
 
 def draw_camera_shadow(screen: pygame.Surface, font: pygame.font.Font) -> None:
-    """The pillar's permanent blind spot from the camera's one fixed
-    position (sim.config.CAMERA_POS never moves) -- the exact region
-    perception.geometry.line_of_sight_clear already treats as blocked
-    for every scenario, drawn here so it reads as a real shape on screen
-    instead of an invisible rule you have to be told about. Only called
-    for scenarios that opt in (Scenario.show_camera_shadow); every
-    existing scenario leaves this off, so nothing about them changes."""
+    """The original pillar's permanent blind spot from the camera's one
+    fixed position (sim.config.CAMERA_POS never moves) -- the exact
+    region perception.geometry.line_of_sight_clear already treats as
+    blocked for every scenario, drawn here so it reads as a real shape
+    on screen instead of an invisible rule you have to be told about.
+    Only called for scenarios that opt in (Scenario.show_camera_shadow);
+    every existing scenario leaves this off, so nothing about them
+    changes.
+
+    Deliberately filtered to the occluder named "pillar": pillar_2 and
+    pillar_3 (added for cam2/cam3's own blind spots) were only verified
+    against those two cameras, not CAMERA_POS, and occluder_shadow_polygon
+    assumes its occluder sits in the given camera's forward cone -- true
+    for "pillar" by design, not guaranteed for the other two here."""
     for occ in OCCLUDERS:
+        if occ["name"] != "pillar":
+            continue
         poly = occluder_shadow_polygon(CAMERA_POS, occ["rect"], float(ROOM_H))
         shadow_surface = pygame.Surface((ROOM_W, ROOM_H), pygame.SRCALPHA)
         pygame.draw.polygon(shadow_surface, (200, 40, 40, 70), poly)
@@ -161,11 +241,11 @@ def draw_players(screen: pygame.Surface, snap: WorldSnapshot, font: pygame.font.
 
 
 def draw_ball(screen: pygame.Surface, snap: WorldSnapshot) -> None:
-    """Draws the ball's ground-truth state. A concealed or hidden ball is
-    still drawn (this is the ground-truth view, not perception's), but
+    """Draws the ball's ground-truth state. A concealed ball is still
+    drawn (this is the ground-truth view, not perception's), but
     hollow/dim to make clear at a glance that nobody can currently see it."""
     x, y = int(snap.ball.pos[0]), int(snap.ball.pos[1])
-    if snap.ball.state in (BallState.HELD_CONCEALED, BallState.HIDDEN_CONTAINER):
+    if snap.ball.state == BallState.HELD_CONCEALED:
         pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS, width=2)
     else:
         pygame.draw.circle(screen, BALL_COLOR, (x, y), BALL_RADIUS)
@@ -215,7 +295,7 @@ BELIEF_BAR_BG = (60, 60, 75)
 def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int) -> None:
     """Always-visible key: which color/label is which player or prop, so
     nobody has to memorize or guess it mid-game."""
-    panel_w, panel_h = 280, 154
+    panel_w, panel_h = 280, 136
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
@@ -230,10 +310,6 @@ def draw_legend(screen: pygame.Surface, font: pygame.font.Font, x0: int, y0: int
         text = font.render(f"player {label}", True, HUD_COLOR)
         screen.blit(text, (x0 + 32, y))
         y += 18
-    pygame.draw.rect(screen, CONTAINER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
-    text = font.render("backpack (prop)", True, HUD_COLOR)
-    screen.blit(text, (x0 + 32, y))
-    y += 18
     pygame.draw.rect(screen, OCCLUDER_COLOR, (x0 + 8, y, 16, 16), border_radius=3)
     text = font.render("pillar (blocks camera)", True, HUD_COLOR)
     screen.blit(text, (x0 + 32, y))
@@ -254,7 +330,7 @@ def draw_belief_panel(
     x0: int | None = None,
     y0: int = 10,
     reveal: bool = True,
-    agent_summaries: list[tuple[str, str, float]] | None = None,
+    agent_summaries: list[tuple[str, str, float, tuple[int, int, int]]] | None = None,
 ) -> None:
     """The belief model's probability bars -- a plain Bayesian tracker
     computed entirely in code (belief/model.py) from camera detections
@@ -273,24 +349,30 @@ def draw_belief_panel(
     off the live bars instead of actually guessing. Always True for the
     dev viewer, which has no audience guess to protect.
 
-    agent_summaries, when given, is one (name, guess, prob) triple per
-    independent camera agent (see belief/concord.py): each agent's own
-    raw guess is shown above the certified/fused distribution below, so
-    a live audience can actually see the agents agreeing or disagreeing
-    before CONCORD reconciles them into the one "certified" line and the
-    bars -- not just the final number. None (the dev viewer's
-    single-camera case) keeps the original single-"guess:"-line layout
-    unchanged.
+    agent_summaries, when given, is one (name, guess, prob, color) tuple
+    per independent camera agent (see belief/concord.py), color matching
+    that camera's FOV cone/glyph (sim.config.AGENT_CAMERA_COLORS) so a
+    row here can be matched back to a specific camera in the room. Shown
+    under a "before CONCORD" header; the certified/fused result below it
+    gets its own "after CONCORD" header, tagged "(agreed)" or
+    "(reconciled)" depending on whether the agents actually disagreed --
+    so agreement is visibly a real finding each round, not just assumed.
+    None (the dev viewer's single-camera case) keeps the original
+    single-"guess:"-line layout unchanged.
     """
     panel_w = 280
-    panel_h = 218 if agent_summaries else 166
+    panel_h = 236 if agent_summaries else 166
     if x0 is None:
         x0 = ROOM_W - panel_w - 10
     panel = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
     pygame.draw.rect(panel, (*BELIEF_PANEL_COLOR, 220), (0, 0, panel_w, panel_h), border_radius=6)
     screen.blit(panel, (x0, y0))
 
-    subtitle = font.render("video analytics: cam+math", True, (170, 200, 255))
+    # "(cam+LLM)" -- not just "(3 cameras)" -- because each agent is a full
+    # camera -> belief -> LLM stack now (its own narration, see
+    # game/renderer.py's reveal banner), not just a probability number.
+    subtitle_text = "before CONCORD (cam+LLM)" if agent_summaries else "video analytics: cam+math"
+    subtitle = font.render(subtitle_text, True, (170, 200, 255))
     screen.blit(subtitle, (x0 + 8, y0 + 6))
 
     if not reveal:
@@ -310,14 +392,23 @@ def draw_belief_panel(
 
     if agent_summaries:
         y = y0 + 26
-        for name, guess, prob in agent_summaries:
+        for name, guess, prob, color in agent_summaries:
+            pygame.draw.circle(screen, color, (x0 + 11, y + 7), 4)
             line = font.render(
                 f"{name} → {short_label.get(guess, guess)} ({prob:.2f})", True, HUD_COLOR
             )
-            screen.blit(line, (x0 + 8, y))
+            screen.blit(line, (x0 + 20, y))
             y += 18
         pygame.draw.line(screen, (90, 90, 100), (x0 + 8, y + 2), (x0 + panel_w - 8, y + 2), width=1)
         y += 10
+        agreed = len({guess for _, guess, _, _ in agent_summaries}) == 1
+        after_header = font.render(
+            f"after CONCORD ({'agreed' if agreed else 'reconciled'})",
+            True,
+            (170, 230, 190) if agreed else (255, 200, 140),
+        )
+        screen.blit(after_header, (x0 + 8, y))
+        y += 18
         certified = font.render(
             f"cert: {short_label.get(top_holder, top_holder)} ({top_prob:.2f})  H={entropy:.2f}",
             True,

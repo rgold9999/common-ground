@@ -1,6 +1,7 @@
-"""One round: play a scenario up to a random pause point, collect the two
-automated guesses (the audience's guess is collected separately, live, by
-the caller), then reveal ground truth so the caller can score it.
+"""One round: play a scenario up to a random pause point, collect the
+automated (embodied AI) guess (the audience's guess is collected
+separately, live, by the caller), then reveal ground truth so the caller
+can score it.
 """
 
 from __future__ import annotations
@@ -19,41 +20,28 @@ from belief.model import UNKNOWN, BeliefModel, BeliefQuery
 from narrator.narrator import Narrator
 
 from game.config import GameConfig
-from game.guessers import belief_alone_guess, hybrid_guess
+from game.guessers import hybrid_guess
 
-BACKPACK = "BACKPACK"
-
-# The user played all 6 scenarios and asked to trim to 4: walk_behind (2)
-# and concealed_ball (4) were the two flagged as showing too little ball
-# movement to be engaging rounds. sim/scenarios.py and its tests are
-# untouched -- this only changes which keys the game itself will pick
-# randomly or offer, not what exists or what's validated.
-PLAYABLE_SCENARIO_KEYS = ["1", "3", "5", "6"]
+# The user played all 6 scenarios and asked to trim to 4 ("1","3","5","6"
+# at the time); "5" (hidden_container, the backpack) was later dropped
+# entirely -- it hid the ball at the ground-truth level, so every camera
+# agent lost it at the same instant no matter where it was pointed,
+# which undercut the whole point of having several independently-occluded
+# agents. walk_behind (2) and concealed_ball (4) are still excluded for
+# the original reason (too little ball movement to be engaging); their
+# own code/tests are untouched, only this list changed.
+PLAYABLE_SCENARIO_KEYS = ["1", "3", "6"]
 
 
 def ground_truth_label(ball: BallSnapshot) -> str:
-    """The reveal-able truth for a paused moment: a named player, BACKPACK
-    when the ball is genuinely hidden there (nobody holds it -- that's a
-    distinct, knowable fact, not the same as "unclear"), or UNKNOWN only as
-    a last-resort fallback that should not normally be reachable once a
-    round is guaranteed to never pause mid-flight."""
-    if ball.state == BallState.HIDDEN_CONTAINER:
-        return BACKPACK
+    """The reveal-able truth for a paused moment: a named player, or
+    UNKNOWN only as a last-resort fallback that should not normally be
+    reachable once a round is guaranteed to never pause mid-flight."""
     return ball.holder or UNKNOWN
 
 
 def guess_is_correct(guess: str, ground_truth: str) -> bool:
-    """Exact match only. UNKNOWN used to be forgiven as "correct" whenever
-    the truth was BACKPACK, on the reasoning that belief_alone/hybrid have
-    no vocabulary to say "it's in the backpack" (they only ever output
-    P1/P2/P3/UNKNOWN), so UNKNOWN was "the closest correct
-    answer available to them." On reflection that's not honest scoring:
-    an honest admission of not knowing is still not the same fact as "it's
-    in the backpack," and crediting it as correct overstates these
-    guessers' accuracy to anyone watching the scoreboard. A guesser that
-    structurally cannot express the right answer should score as wrong on
-    that round, not as secretly correct -- that gap in its vocabulary is
-    itself a real, worth-showing limitation, not something to paper over."""
+    """Exact match only."""
     return guess == ground_truth
 
 
@@ -65,7 +53,7 @@ class RoundResult:
     ground_truth_holder: str
     belief_query: BeliefQuery
     event_log: list[dict]
-    automated_guesses: dict  # "belief_alone" / "hybrid" -> guess dict
+    automated_guesses: dict  # "hybrid" -> guess dict
 
 
 def pick_target_pause_t(scenario: Scenario, config: GameConfig, rng: random.Random) -> float:
@@ -87,9 +75,6 @@ def pick_target_pause_t(scenario: Scenario, config: GameConfig, rng: random.Rand
         # at least the first full conceal-then-reveal cycle must have
         # played out, not just the start of concealing
         lo = max(lo, scenario.conceal_events[0].t_end)
-    if scenario.container_events:
-        # the ball must have actually been retrieved, not just hidden
-        lo = max(lo, scenario.container_events[0].t_end)
     hi = max(hi, lo)
     for _ in range(config.max_flight_rejection_attempts):
         t = rng.uniform(lo, hi)
@@ -154,11 +139,10 @@ def prepare_round(
 
 
 def guess_all(belief_query: BeliefQuery, narrator: Narrator) -> dict:
-    """The LLM-dependent half of a round: both automated guessers, given
+    """The LLM-dependent half of a round: the one automated guesser, given
     whatever belief state a round actually produced (either
     prepare_round's precomputed replay, or a live game's real-time one)."""
     return {
-        "belief_alone": belief_alone_guess(belief_query),
         "hybrid": hybrid_guess("Who has the ball?", belief_query, narrator),
     }
 

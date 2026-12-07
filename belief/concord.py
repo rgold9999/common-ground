@@ -76,5 +76,6 @@ def fuse_beliefs(queries: list[BeliefQuery]) -> BeliefQuery:
         last_seen_holder=most_recent.last_seen_holder if most_recent else None,
         last_seen_pos=most_recent.last_seen_pos if most_recent else None,
         last_seen_conf=most_recent.last_seen_conf if most_recent else None,
+        last_seen_source=most_recent.last_seen_source if most_recent else None,
         evidence=merged_evidence,
     )

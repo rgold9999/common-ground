@@ -1,12 +1,13 @@
-"""Round-by-round tally for the three guessers. With ~10-20 rounds this is a
-live demo prop, not a statistically meaningful benchmark -- say so in the UI.
+"""Round-by-round tally: audience vs. the embodied AI. With ~10-20 rounds
+this is a live demo prop, not a statistically meaningful benchmark -- say
+so in the UI.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-GUESSERS = ["audience", "belief_alone", "hybrid"]
+GUESSERS = ["audience", "hybrid"]
 
 
 @dataclass
